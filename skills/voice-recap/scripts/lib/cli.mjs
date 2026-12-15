@@ -9,13 +9,13 @@ import { openKeyFile } from "./editor.mjs";
 import { t } from "./i18n.mjs";
 import { historyDigest } from "./history.mjs";
 import { play, stop } from "./play.mjs";
-import { SpeakError, TIMEOUT_MS, speak } from "./speak.mjs";
+import { SpeakError, TIMEOUT_MS, repeat, speak } from "./speak.mjs";
 import { listVoicesCached, pickVoice } from "./voices.mjs";
 
 // Options each command accepts. Anything else is refused out loud, never ignored.
 const OPTIONS = {
   speak: ["lang", "provider", "voice"], test: ["lang", "provider", "voice"],
-  voices: ["provider", "lang"], key: ["lang"], config: [], stop: [],
+  voices: ["provider", "lang"], key: ["lang"], config: [], stop: [], repeat: [],
   history: ["from", "to", "cwd", "lang"],
 };
 
@@ -125,6 +125,18 @@ async function cmdHistory(cfg, flags) {
   out(await historyDigest({ from: flags.from, to: flags.to, cwd: flags.cwd, lang: langOf(cfg, flags) }));
 }
 
+async function cmdRepeat(cfg, rt) {
+  const lang = cfg.language !== "auto" ? cfg.language : "en";
+  let r;
+  try {
+    r = await repeat({ play: rt.play });
+  } catch (e) {
+    if (e instanceof SpeakError && e.msgKey === "nothing_to_repeat") return out(t(lang, "nothing_to_repeat"));
+    throw e;
+  }
+  out(t(lang, r.played ? "repeated" : "no_player", { file: r.file }));
+}
+
 async function cmdTest(cfg, flags, rt) {
   const lang = langOf(cfg, flags);
   const r = await speak({ text: t(lang, "test_phrase"), lang, cfg: withOverrides(cfg, flags), providers: rt.providers, play: rt.play });
@@ -143,6 +155,7 @@ async function main(argv, rt) {
     case "key": return cmdKey(cfg, flags, rest);
     case "test": return cmdTest(cfg, flags, rt);
     case "history": return cmdHistory(cfg, flags);
+    case "repeat": return cmdRepeat(cfg, rt);
     case "stop": return out(t(cfg.language, stop().stopped ? "stopped" : "nothing_playing"));
     default: return fail(t(cfg.language, "usage"));
   }

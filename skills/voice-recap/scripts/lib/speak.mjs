@@ -1,7 +1,7 @@
 // speak(): validate the text, cut it into parts, pick provider + voice once, synthesize the parts
 // inside one time budget, fall back to the system voice with the reason, join the parts into one
 // WAV, save it, play it, and leave the files "repeat" and the Stop hook read.
-import { mkdirSync, readdirSync, statSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { PROVIDERS } from "../providers/index.mjs";
 import { NoSystemVoiceError, ProviderError, tagProvider } from "../providers/errors.mjs";
@@ -162,4 +162,19 @@ export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = D
   }
   if (played) writeFileSync(spokeFile(), JSON.stringify({ at: now }));
   return { provider: providerId, voice: result.voice ?? "default", chars: body.length, parts: ctx.parts.length, file, fellBack, played, notes };
+}
+
+// Plays the file of the last request again (last.json of the store). No synthesis, no cost.
+export async function repeat({ store = "recaps", play = realPlay, now = Date.now() } = {}) {
+  let file;
+  try { file = JSON.parse(readFileSync(lastFile(store), "utf8")).file; } catch { file = null; }
+  if (typeof file !== "string" || !existsSync(file)) throw new SpeakError("nothing_to_repeat");
+  try {
+    await play(file);
+  } catch (e) {
+    if (!(e instanceof NoPlayerError)) throw e;
+    return { played: false, file };
+  }
+  writeFileSync(spokeFile(), JSON.stringify({ at: now }));
+  return { played: true, file };
 }

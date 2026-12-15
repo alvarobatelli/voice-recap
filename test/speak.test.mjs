@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { speak, SpeakError, attemptMs, lastFile, spokeFile } from "../skills/voice-recap/scripts/lib/speak.mjs";
+import { speak, repeat, SpeakError, attemptMs, lastFile, spokeFile } from "../skills/voice-recap/scripts/lib/speak.mjs";
 import { DEFAULTS } from "../skills/voice-recap/scripts/lib/config.mjs";
 import { t } from "../skills/voice-recap/scripts/lib/i18n.mjs";
 import { NoPlayerError } from "../skills/voice-recap/scripts/lib/play.mjs";
@@ -342,5 +342,42 @@ test("played says whether the audio really started; a broken config.json leaves 
     const broken = await speak({ text: "Hello", lang: "pt-BR", cfg: cfg({ broken: true }), providers: { system: fakeSystem() }, play });
     assert.equal(broken.notes[0], t("pt-BR", "config_broken"));
     assert.equal(ok.notes.includes(t("en", "config_broken")), false);
+  });
+});
+
+test("repeat plays the last request again without synthesis", async () => {
+  await inHome(async () => {
+    const calls = [], plays = [];
+    const rec = async (f) => { plays.push(f); return { pid: 1 }; };
+    const r = await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem(calls) }, play: rec, now: 1000 });
+    rmSync(spokeFile());
+    const again = await repeat({ play: rec, now: 5000 });
+    assert.deepEqual(again, { played: true, file: r.file });
+    assert.deepEqual(plays, [r.file, r.file]);
+    assert.equal(calls.length, 1, "no new synthesis");
+    assert.deepEqual(JSON.parse(readFileSync(spokeFile(), "utf8")), { at: 5000 });
+  });
+});
+
+test("repeat with no sound player says so and writes no spoke.json", async () => {
+  await inHome(async () => {
+    const r = await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem() }, play });
+    rmSync(spokeFile());
+    const again = await repeat({ play: async () => { throw new NoPlayerError(); } });
+    assert.deepEqual(again, { played: false, file: r.file });
+    assert.equal(existsSync(spokeFile()), false);
+  });
+});
+
+test("repeat follows the store, and with nothing saved it says so", async () => {
+  await inHome(async () => {
+    await assert.rejects(repeat({ play }), (e) => e instanceof SpeakError && e.msgKey === "nothing_to_repeat");
+    const r = await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem() }, play, store: "out-loud" });
+    await assert.rejects(repeat({ play }), (e) => e.msgKey === "nothing_to_repeat", "the default store has nothing");
+    assert.equal((await repeat({ play, store: "out-loud" })).file, r.file);
+    rmSync(r.file);
+    await assert.rejects(repeat({ play, store: "out-loud" }), (e) => e.msgKey === "nothing_to_repeat", "the file is gone");
+    writeFileSync(lastFile("out-loud"), "{ not json");
+    await assert.rejects(repeat({ play, store: "out-loud" }), (e) => e.msgKey === "nothing_to_repeat", "unreadable last.json");
   });
 });

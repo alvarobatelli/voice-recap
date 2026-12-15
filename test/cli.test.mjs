@@ -176,3 +176,28 @@ test("a broken config.json is announced when speaking and in config show", () =>
   assert.ok(run(h, ["config", "show"]).stdout.includes(t("en", "config_broken")));
   cleanup(h);
 });
+
+test("repeat command: plays the last audio again; a new folder has nothing to repeat", () => {
+  const h = tmpHome();
+  const none = run(h, ["repeat"]);
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(none.stdout.trim(), t("en", "nothing_to_repeat"));
+  assert.equal(run(h, ["speak", "--lang", "en"], { input: "Done." }).status, 0);
+  const r = run(h, ["repeat"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), t("en", "repeated"));
+  const bad = run(h, ["repeat", "--x", "1"]);
+  assert.equal(bad.status, 1, "repeat takes no options");
+  cleanup(h);
+});
+
+test("repeat without a sound player says where the recording is", () => {
+  const h = tmpHome();
+  run(h, ["speak", "--lang", "en"], { input: "Done." });
+  const r = run(h, ["repeat"], { env: { VR_TEST_PLAYER: "none" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes(".wav"), r.stdout);
+  assert.ok(r.stdout.includes("sound"));
+  assert.ok(!r.stdout.includes(t("en", "repeated")));
+  cleanup(h);
+});
