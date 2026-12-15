@@ -170,6 +170,10 @@ Unknown options are refused with a message, never ignored.
 
 **Tests and CI.** `node --test` (no packages to install, no network). GitHub Actions runs it on Windows and Linux with Node 18, 20, 22 and 24 on every push and pull request. The macOS check (Node 22) runs only when started by hand. Node 18 prints a "fetch is experimental" warning on its own; voice-recap silences that one line.
 
+## Works great with tell-me-out-loud
+
+[tell-me-out-loud](https://github.com/alvarobatelli/tell-me-out-loud) is the sister project: ask your agent to read anything out loud, like a news briefing with the source and date of every story, a research result or a long answer. The two share the same voice settings, so if you set up one, the other is ready.
+
 ## Support
 
 voice-recap is free and always will be. If it gave you a coffee break, you can buy me a coffee:

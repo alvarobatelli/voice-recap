@@ -170,6 +170,10 @@ Opção desconhecida é recusada com uma mensagem, nunca ignorada.
 
 **Testes e CI.** `node --test` (nada para instalar, sem rede). O GitHub Actions roda no Windows e no Linux com Node 18, 20, 22 e 24 a cada push e pull request. A checagem no macOS (Node 22) roda só quando iniciada à mão. O Node 18 imprime sozinho um aviso de que o "fetch é experimental"; o voice-recap silencia só essa linha.
 
+## Funciona muito bem com o tell-me-out-loud
+
+O [tell-me-out-loud](https://github.com/alvarobatelli/tell-me-out-loud) é o projeto irmão: peça ao seu agente para ler qualquer coisa em voz alta, como um boletim de notícias com a fonte e a data de cada uma, o resultado de uma pesquisa ou uma resposta longa. Os dois usam as mesmas configurações de voz, então se você configurou um, o outro já está pronto.
+
 ## Apoie
 
 O voice-recap é grátis e sempre vai ser. Se ele te deu uma pausa para o café, você pode me pagar um café:
