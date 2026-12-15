@@ -1,0 +1,144 @@
+# voice-recap
+
+[Português (Brasil)](README.pt-BR.md)
+
+Your coding agent tells you out loud what it just did: whether it worked, what changed and what comes next. You can step away from a long task and know, when you come back, whether it needs you.
+
+> "Done. The login bug is fixed and the tests pass. I did not touch the signup page. Next step: review the change and merge it."
+
+## Install
+
+You need [Node.js](https://nodejs.org) 18 or newer (a free program, install it once). Then type these two lines in the chat of Claude Code, one at a time, pressing Enter after each (they are for the chat itself, not for a terminal window):
+
+```
+/plugin marketplace add alvarobatelli/voice-recap
+/plugin install voice-recap@voice-recap
+```
+
+When it says it is installed, close Claude Code and open it again (restart it). Done.
+
+Using another coding agent (Codex, Gemini CLI and others)? In a terminal, run `npx skills add alvarobatelli/voice-recap -g` instead (this installer needs Node.js 22.20 or newer). More ways to install are in "For technical people" at the end.
+
+## How to use it
+
+You just talk to your agent. Say things like:
+
+| You say | What happens |
+|---|---|
+| "Read me the summary." / "Give me a voice recap." | It speaks a short recap of what it did. It starts with the result. |
+| "I want the MiniMax voice." | It guides you through adding your key (steps below), then uses that voice. |
+| "Which voices are there in Portuguese?" | It lists a few and you pick one. |
+| "Talk a bit faster." | Changes the speed. |
+| "Read the recap by itself after tasks longer than 5 minutes." / "Turn on automatic." | Turns on the automatic mode (see below). |
+| "Stop talking by itself." | Turns the automatic mode off. |
+| "Stop." | Silences the audio that is playing. |
+| "Back to the normal voice." | Goes back to the voice of your computer. |
+
+Finishing a task never triggers audio on its own. It speaks only when you ask, or when you turn on the automatic mode.
+
+Out of the box it uses the voice of your own computer: free, no account, nothing to set up.
+
+## Use a nicer voice (add a key)
+
+A "key" is like a password that lets voice-recap use a voice service with your account. The agent does all the work except pasting the key:
+
+1. Tell your agent: "I want to use MiniMax" (or Google, ElevenLabs and so on).
+2. A small file opens by itself (Notepad on Windows, TextEdit on a Mac).
+3. Paste your key right after the `=` sign.
+4. Save with Ctrl+S (Cmd+S on a Mac) and close the file.
+5. Tell your agent: "done". It picks a voice and plays a test.
+
+**Never paste a key into the chat.** The chat history is stored and sent to your AI provider. If it happens, create a new key and replace the old one.
+
+Where to get a key:
+
+- MiniMax: <https://platform.minimax.io/user-center/basic-information/interface-key>
+- Google: <https://console.cloud.google.com/apis/credentials> (create an API key, and turn on the Cloud Text-to-Speech API)
+- Gemini: <https://aistudio.google.com/apikey>
+- ElevenLabs: <https://elevenlabs.io/app/api/api-keys>
+- Mistral: <https://console.mistral.ai/api-keys>
+- xAI: <https://console.x.ai/team/default/api-keys>
+
+If a service fails (no credit, no internet, a wrong key), voice-recap speaks with the voice of your computer instead and tells you why.
+
+## Automatic mode (Claude Code only)
+
+Say "read the recap by itself after tasks longer than 5 minutes". When a task takes longer than the time you chose, your agent speaks one recap when it finishes. Short tasks are left alone. It needs the Claude Code plugin install above.
+
+## Which voices are there
+
+| Voice service | Status | Free plan | Notes |
+|---|---|---|---|
+| computer voice (default) | tested on Windows | free, no key | Quality depends on the voices installed on your computer. |
+| MiniMax | tested | no | Paid, around US$0.03 to 0.05 per recap. |
+| Google (Chirp 3 HD) | tested | large, around 2,000 recaps a month | Needs a Google Cloud account with billing. |
+| Gemini | experimental | yes, renews | On the free plan Google may use your text to improve its products. Accepts a style hint. |
+| ElevenLabs | experimental | small, about 20 to 40 recaps a month | Best audio quality. |
+| Mistral | experimental | no | The cheapest paid option, under US$0.01 per recap. |
+| xAI | experimental | not confirmed | Inexpensive. |
+
+Prices and free plans change: check each service's page. **Experimental** means it was built from the service's documentation and tested without internet, but not yet with a real key; if it fails, voice-recap falls back to your computer's voice.
+
+**Privacy.** With any service other than your computer's voice, the recap text is sent to that service. The skill tells the agent to leave out names, e-mails, document numbers and secrets. Every recap is also saved as an audio file on your own computer, in the folder `.voice-recap/recaps` inside your user folder; the last 20 are kept, so what your agent said stays on your disk. To delete them, delete that `recaps` folder. To keep fewer, tell your agent: "keep only 1 recording".
+
+## If something does not work
+
+- **I hear nothing on Linux.** Ask your agent to install a voice and a sound player (`espeak-ng` and one of `paplay`, `aplay`, `ffplay`).
+- **"node: command not found".** Install Node.js 18 or newer from nodejs.org.
+- **A voice service fails.** Ask your agent: "check my voice service". You will hear the computer voice meanwhile.
+- **No voice in my language.** On Windows add one in Settings, Time & Language, Speech (Manage voices). Those newer voices are only used if PowerShell 7 is installed (free, <https://aka.ms/powershell>); voice-recap uses it by itself when it is there.
+
+## For technical people
+
+**Install from a terminal.** The same two steps as in the chat, one command per line (run them one after the other):
+
+```bash
+claude plugin marketplace add alvarobatelli/voice-recap
+claude plugin install voice-recap@voice-recap
+```
+
+Then start a new Claude Code session (or run `/reload-plugins` in an open one).
+
+**Other install options.** `npx skills add alvarobatelli/voice-recap` (without `-g` it installs into the current project; the `skills` installer asks for Node 22.20 or newer, voice-recap itself runs on Node 18). Or copy the folder `skills/voice-recap` into your agent's skills folder by hand. Only the Claude Code plugin brings the automatic mode, because it relies on the plugin's hooks (a `UserPromptSubmit` hook records when your request started, an asynchronous one; a `Stop` hook asks the agent for the recap once).
+
+**Keys as environment variables.** Instead of the `keys.env` file you can set `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (or `GOOGLE_APPLICATION_CREDENTIALS`, the path of a service account JSON file), `MISTRAL_API_KEY` or `XAI_API_KEY`. The key file wins: a variable is used only when `keys.env` has no value for that service (for Google, no value for either of its two names). `config show` says where each key comes from: "configured (key file)" or "configured (environment)". The file lives in `~/.voice-recap/keys.env` (on Mac and Linux voice-recap keeps the folder private, mode 700, and the file at mode 600). You can paste the key right after the `=` or alone on the line below an empty `NAME=`; a ` # note` after the key on the same line is ignored.
+
+**Automatic mode and non-interactive runs.** The `Stop` hook would also ask for a recap in `claude -p` and other runs where nobody is watching. voice-recap skips those: it does nothing when Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` (observed on Claude Code 2.1.337; this variable is not in the official docs, and `stdin.isTTY` cannot tell the cases apart, because it is not a terminal in any hook). The sure way for scripts: set `VOICE_RECAP_DISABLE=1` and both hooks exit silently, whatever Claude Code does. If you run `claude -p` in a script with automatic mode on, set it.
+
+**Codex.** In its default sandbox Codex keeps writes inside the project and has no network, so the first run may ask for approval to write `~/.voice-recap` and online voices cannot connect (the computer voice needs neither). Approve the write, or point `VOICE_RECAP_HOME` to a folder inside the project, and for online voices turn the network on in `~/.codex/config.toml`: `[sandbox_workspace_write]` with `network_access = true` (see Codex "Agent approvals and security").
+
+**Windows voices.** Windows PowerShell 5.1 (the one that comes with Windows) only sees the older "Desktop" voices; PowerShell 7 (`pwsh`) also sees the newer ones from Settings > Time & Language > Speech. voice-recap uses `pwsh` when it finds it and falls back to `powershell`. A saved newer voice does not work without `pwsh`: voice-recap then speaks with the default voice and says so.
+
+**Commands.** `node skills/voice-recap/scripts/voice-recap.mjs <command>`:
+
+| Command | What it does |
+|---|---|
+| `speak [--lang xx] [--provider p] [--voice v]` | reads the text from standard input and speaks it; `--provider` and `--voice` apply to this recap only |
+| `voices [--provider p] [--lang xx]` | lists voices |
+| `config show` / `config set <field> <value>` | shows or changes the settings (keys show only as configured or missing) |
+| `key <provider> [--lang xx]` | opens `keys.env` in your editor |
+| `test [--provider p] [--lang xx]` | speaks a test phrase |
+| `stop` | stops the audio |
+
+Unknown options are refused with a message, never ignored.
+
+**Settings** (`~/.voice-recap/config.json`; set `VOICE_RECAP_HOME` to use another folder):
+
+| Field | Default | Meaning |
+|---|---|---|
+| `mode` | `on-request` | `on-request` or `auto` |
+| `auto_after_minutes` | `2` | in `auto` mode, speak when a task took at least this many minutes (0 to 1440) |
+| `provider` | `system` | `system`, `gemini`, `elevenlabs`, `minimax`, `google`, `mistral`, `xai` |
+| `voices` | `{}` | one voice per provider and language, for example `voices.elevenlabs.pt-BR` |
+| `language` | `auto` | `auto` follows the conversation; or a code like `pt-BR` |
+| `speed` | `1.0` | 0.5 to 2.0; each provider clamps it to its own range |
+| `style` | empty | free text, used only by providers that support it |
+| `keep_audio` | `20` | how many recent recordings to keep in `recaps/` |
+
+**Unconfirmed details.** The Gemini voice id and the ElevenLabs speed range (0.7 to 1.2 is an assumption) are not confirmed against a live key.
+
+**Tests and CI.** `node --test` (no packages to install, no network). GitHub Actions runs it on Windows, macOS and Linux with Node 18, 20, 22 and 24. Node 18 prints a "fetch is experimental" warning on its own; voice-recap silences that one line.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

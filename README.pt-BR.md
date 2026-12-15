@@ -1,0 +1,144 @@
+# voice-recap
+
+[English](README.md)
+
+Seu agente de código conta em voz alta o que acabou de fazer: se deu certo, o que mudou e qual é o próximo passo. Você pode sair de perto durante uma tarefa longa e saber, ao voltar, se ele precisa de você.
+
+> "Concluído. O erro do login foi corrigido e os testes passam. Não mexi na página de cadastro. Próximo passo: revisar a mudança e juntar ao código principal."
+
+## Instalar
+
+Você precisa do [Node.js](https://nodejs.org) 18 ou mais novo (um programa gratuito, instalado uma vez só). Depois digite estas duas linhas no chat do Claude Code, uma de cada vez, apertando Enter depois de cada uma (elas são para o próprio chat, não para uma janela de terminal):
+
+```
+/plugin marketplace add alvarobatelli/voice-recap
+/plugin install voice-recap@voice-recap
+```
+
+Quando ele avisar que instalou, feche o Claude Code e abra de novo (reinicie). Pronto.
+
+Usa outro agente de código (Codex, Gemini CLI e outros)? Num terminal, rode `npx skills add alvarobatelli/voice-recap -g` (esse instalador pede Node.js 22.20 ou mais novo). Outras formas de instalar estão em "Para quem é técnico", no fim.
+
+## Como usar
+
+É só conversar com o seu agente. Diga coisas como:
+
+| Você diz | O que acontece |
+|---|---|
+| "Me fala o resumo." / "Me dá um resumo em áudio." | Ele fala um resumo curto do que fez, começando pelo resultado. |
+| "Quero a voz do MiniMax." | Ele guia você para colocar a sua chave (passos abaixo) e passa a usar essa voz. |
+| "Quais vozes em português existem?" | Ele lista algumas e você escolhe uma. |
+| "Fala um pouco mais rápido." | Muda a velocidade. |
+| "Fala o resumo sozinho depois de tarefas de mais de 5 minutos." / "Liga o automático." | Liga o modo automático (veja abaixo). |
+| "Para de falar sozinho." | Desliga o modo automático. |
+| "Para." | Cala o áudio que está tocando. |
+| "Volta para a voz normal." | Volta para a voz do seu computador. |
+
+Terminar uma tarefa nunca dispara o áudio sozinho. Ele só fala quando você pede ou quando você liga o modo automático.
+
+De cara ele usa a voz do seu próprio computador: grátis, sem conta, sem configurar nada.
+
+## Usar uma voz melhor (colocar uma chave)
+
+A "chave" é como uma senha que deixa o voice-recap usar um serviço de voz com a sua conta. O agente faz tudo, menos colar a chave:
+
+1. Diga ao seu agente: "Quero usar o MiniMax" (ou Google, ElevenLabs etc.).
+2. Um arquivo pequeno abre sozinho (Bloco de Notas no Windows, TextEdit no Mac).
+3. Cole a sua chave logo depois do sinal de `=`.
+4. Salve com Ctrl+S (Cmd+S no Mac) e feche o arquivo.
+5. Diga ao agente: "pronto". Ele escolhe uma voz e toca um teste.
+
+**Nunca cole a chave no chat.** O histórico do chat fica guardado e vai para o provedor da sua IA. Se acontecer, crie uma chave nova e troque a antiga.
+
+Onde pegar a chave:
+
+- MiniMax: <https://platform.minimax.io/user-center/basic-information/interface-key>
+- Google: <https://console.cloud.google.com/apis/credentials> (crie uma chave de API e ative a API Cloud Text-to-Speech)
+- Gemini: <https://aistudio.google.com/apikey>
+- ElevenLabs: <https://elevenlabs.io/app/api/api-keys>
+- Mistral: <https://console.mistral.ai/api-keys>
+- xAI: <https://console.x.ai/team/default/api-keys>
+
+Se um serviço falhar (sem crédito, sem internet, chave errada), o voice-recap fala com a voz do seu computador e conta o motivo.
+
+## Modo automático (só no Claude Code)
+
+Diga "fala o resumo sozinho depois de tarefas de mais de 5 minutos". Quando uma tarefa demora mais do que o tempo escolhido, o agente fala um resumo ao terminar. Tarefa curta fica de fora. Exige a instalação como plugin do Claude Code, acima.
+
+## Quais vozes existem
+
+| Serviço de voz | Situação | Plano grátis | Observações |
+|---|---|---|---|
+| voz do computador (padrão) | testada no Windows | grátis, sem chave | A qualidade depende das vozes instaladas no seu computador. |
+| MiniMax | testado | não | Pago, uns US$ 0,03 a 0,05 por resumo. |
+| Google (Chirp 3 HD) | testado | grande, uns 2.000 resumos por mês | Exige conta no Google Cloud com faturamento. |
+| Gemini | experimental | sim, renova | No plano grátis o Google pode usar o seu texto para melhorar os produtos dele. Aceita dica de estilo. |
+| ElevenLabs | experimental | pequeno, uns 20 a 40 resumos por mês | A melhor qualidade de áudio. |
+| Mistral | experimental | não | O pago mais barato, menos de US$ 0,01 por resumo. |
+| xAI | experimental | não confirmado | Barato. |
+
+Preços e planos grátis mudam: confira a página de cada serviço. **Experimental** quer dizer que foi feito a partir da documentação do serviço e testado sem internet, mas ainda não com uma chave de verdade; se falhar, o voice-recap volta para a voz do seu computador.
+
+**Privacidade.** Com qualquer serviço que não seja a voz do seu computador, o texto do resumo é enviado a esse serviço. A skill manda o agente deixar de fora nomes, e-mails, números de documento e segredos. Cada resumo também fica salvo como arquivo de áudio no seu próprio computador, na pasta `.voice-recap/recaps` dentro da sua pasta de usuário; as últimas 20 gravações são mantidas, então o que o seu agente falou fica no seu disco. Para apagar, apague essa pasta `recaps`. Para guardar menos, diga ao seu agente: "guarde só 1 gravação".
+
+## Se algo não funcionar
+
+- **Não ouço nada no Linux.** Peça ao seu agente para instalar uma voz e um tocador de som (`espeak-ng` e um entre `paplay`, `aplay` ou `ffplay`).
+- **"node: command not found".** Instale o Node.js 18 ou mais novo, em nodejs.org.
+- **Um serviço de voz falha.** Diga ao agente: "confira o meu serviço de voz". Enquanto isso você ouve a voz do computador.
+- **Sem voz na minha língua.** No Windows, adicione uma em Configurações, Hora e idioma, Fala (Gerenciar vozes). Essas vozes mais novas só são usadas se o PowerShell 7 estiver instalado (grátis, <https://aka.ms/powershell>); o voice-recap usa ele sozinho quando está lá.
+
+## Para quem é técnico
+
+**Instalar por um terminal.** Os mesmos dois passos do chat, um comando por linha (rode um depois do outro):
+
+```bash
+claude plugin marketplace add alvarobatelli/voice-recap
+claude plugin install voice-recap@voice-recap
+```
+
+Depois abra uma nova sessão do Claude Code (ou rode `/reload-plugins` numa já aberta).
+
+**Outras formas de instalar.** `npx skills add alvarobatelli/voice-recap` (sem o `-g`, instala só no projeto atual; o instalador `skills` pede Node 22.20 ou mais novo, o voice-recap em si roda no Node 18). Ou copie à mão a pasta `skills/voice-recap` para a pasta de skills do seu agente. Só o plugin do Claude Code traz o modo automático, porque ele depende dos ganchos (hooks) do plugin: um gancho `UserPromptSubmit`, assíncrono, anota a hora em que o seu pedido começou, e um gancho `Stop` pede o resumo ao agente uma única vez.
+
+**Chaves como variáveis de ambiente.** No lugar do arquivo `keys.env`, dá para definir `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (ou `GOOGLE_APPLICATION_CREDENTIALS`, o caminho de um arquivo JSON de conta de serviço), `MISTRAL_API_KEY` ou `XAI_API_KEY`. O arquivo vence: a variável só vale quando o `keys.env` não tem valor para aquele serviço (no Google, nenhum valor para os dois nomes). O `config show` diz de onde vem cada chave: "configured (key file)" ou "configured (environment)". O arquivo fica em `~/.voice-recap/keys.env` (no Mac e no Linux o voice-recap deixa a pasta privada, modo 700, e o arquivo em modo 600). Dá para colar a chave logo depois do `=` ou sozinha na linha de baixo de um `NOME=` vazio; uma ` # anotação` depois da chave, na mesma linha, é ignorada.
+
+**Modo automático e execuções sem ninguém olhando.** O gancho `Stop` também pediria o resumo no `claude -p` e em outras execuções em que ninguém está acompanhando. O voice-recap pula essas: não faz nada quando o Claude Code define `CLAUDE_CODE_SESSION_ATTENDED=0` (observado no Claude Code 2.1.337; essa variável não está na documentação oficial, e o `stdin.isTTY` não distingue os casos, porque não é um terminal em nenhum gancho). O jeito garantido para scripts: defina `VOICE_RECAP_DISABLE=1` e os dois ganchos saem calados, não importa o que o Claude Code faça. Se você roda `claude -p` num script com o modo automático ligado, defina essa variável.
+
+**Codex.** Na sandbox padrão o Codex mantém as escritas dentro do projeto e não tem rede, então a primeira execução pode pedir aprovação para escrever em `~/.voice-recap` e as vozes online não conseguem conectar (a voz do computador não precisa de nenhum dos dois). Aprove a escrita, ou aponte `VOICE_RECAP_HOME` para uma pasta dentro do projeto, e, para as vozes online, ligue a rede no `~/.codex/config.toml`: `[sandbox_workspace_write]` com `network_access = true` (veja "Agent approvals and security", na documentação do Codex).
+
+**Vozes no Windows.** O Windows PowerShell 5.1 (o que vem com o Windows) só enxerga as vozes mais antigas, "Desktop"; o PowerShell 7 (`pwsh`) enxerga também as mais novas, de Configurações > Hora e idioma > Fala. O voice-recap usa o `pwsh` quando o encontra e cai para o `powershell`. Uma voz nova salva não funciona sem o `pwsh`: o voice-recap então fala com a voz padrão e avisa.
+
+**Comandos.** `node skills/voice-recap/scripts/voice-recap.mjs <comando>`:
+
+| Comando | O que faz |
+|---|---|
+| `speak [--lang xx] [--provider p] [--voice v]` | lê o texto da entrada padrão e fala; `--provider` e `--voice` valem só para este resumo |
+| `voices [--provider p] [--lang xx]` | lista as vozes |
+| `config show` / `config set <campo> <valor>` | mostra ou muda a configuração (a chave aparece só como configured ou missing) |
+| `key <provedor> [--lang xx]` | abre o `keys.env` no seu editor |
+| `test [--provider p] [--lang xx]` | fala uma frase de teste |
+| `stop` | para o áudio |
+
+Opção desconhecida é recusada com uma mensagem, nunca ignorada.
+
+**Configuração** (`~/.voice-recap/config.json`; defina `VOICE_RECAP_HOME` para usar outra pasta):
+
+| Campo | Padrão | O que é |
+|---|---|---|
+| `mode` | `on-request` | `on-request` (sob pedido) ou `auto` |
+| `auto_after_minutes` | `2` | no modo `auto`, fala quando a tarefa levou pelo menos esses minutos (0 a 1440) |
+| `provider` | `system` | `system`, `gemini`, `elevenlabs`, `minimax`, `google`, `mistral`, `xai` |
+| `voices` | `{}` | uma voz por provedor e por língua, por exemplo `voices.elevenlabs.pt-BR` |
+| `language` | `auto` | `auto` segue a conversa; ou um código como `pt-BR` |
+| `speed` | `1.0` | de 0,5 a 2,0; cada provedor limita à faixa dele |
+| `style` | vazio | texto livre, usado só por provedores que aceitam |
+| `keep_audio` | `20` | quantas gravações recentes ficam em `recaps/` |
+
+**Detalhes não confirmados.** O id de voz do Gemini e a faixa de velocidade da ElevenLabs (0,7 a 1,2 é suposição) não foram conferidos com uma chave real.
+
+**Testes e CI.** `node --test` (nada para instalar, sem rede). O GitHub Actions roda no Windows, macOS e Linux com Node 18, 20, 22 e 24. O Node 18 imprime sozinho um aviso de que o "fetch é experimental"; o voice-recap silencia só essa linha.
+
+## Licença
+
+MIT. Veja [LICENSE](LICENSE).

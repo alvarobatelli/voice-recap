@@ -1,0 +1,97 @@
+---
+name: voice-recap
+description: Use when the person asks for a spoken or audio recap of what was done ("voice recap", "read me the summary", "tell me out loud what you did", "resumo em áudio", "me fala o resumo", "resumo falado"), when a voice-recap hook message tells you to speak a recap ("This task took N min. Use the voice-recap skill now"), or when the person wants to change how voice-recap sounds or when it speaks (voice, speaking service such as MiniMax or Google, speed, key, "talk by itself after long tasks"). Finishing a task is not a request for audio: never use this skill on your own.
+allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/scripts/voice-recap.mjs" *)
+---
+
+# Voice recap
+
+You write a short recap of what you did. A small script (`voice-recap.mjs`, plain Node, no packages) turns it into speech and plays it, so the person hears the result without reading the chat.
+
+**How to talk to the person:** plain words, short sentences, no jargon (no "CLI", "env var", "stdin", "provider" if you can say "voice service"). Guide them one step at a time. **You run every command yourself; never ask the person to open a terminal or type a command.** Never ask for an API key in the chat.
+
+## When to use
+
+- The person asks for a spoken or audio recap: do it.
+- A hook message says "This task took N min. Use the voice-recap skill now": do it once, then stop. Never speak twice for the same task.
+- The person wants to change the voice, the service, the speed, the language or the automatic mode: see "Change settings".
+- Anything else (finishing a task, "thanks", a short answer): do not speak.
+
+## Run the script
+
+The script is `scripts/voice-recap.mjs` inside the folder that holds this `SKILL.md`. Always put the path in double quotes: it may contain spaces or accents. Below, `<cmd>` means `node "${CLAUDE_SKILL_DIR}/scripts/voice-recap.mjs"`. In Claude Code `${CLAUDE_SKILL_DIR}` is already replaced by the real folder when you read this, and the command is pre-approved, so type it exactly in this form. In any other agent it stays as written: replace it by the folder you read this file from (if unsure, search for `voice-recap.mjs`).
+
+Speak a recap. The text goes in through standard input, and `--lang` is the language code of the text (`en`, `pt-BR`, `es`, `fr`):
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/voice-recap.mjs" speak --lang en <<'EOF'
+Done. The login bug is fixed and the tests pass. I did not touch the signup page. Next step: review the change and merge it.
+EOF
+```
+
+In PowerShell pipe a here-string instead (`@'` newline text newline `'@ | node ... speak --lang en`). Windows PowerShell 5.1 garbles accents in that pipe unless you first run `$OutputEncoding = [Text.UTF8Encoding]::new($false)` in the same command (PowerShell 7 and Git Bash do not need it).
+
+Then show the same recap in the chat in one short line. The audio plays in the background: do not wait for it and do not run it again. `speak` also accepts `--provider <service>` and `--voice <voice>` to try something for this one recap without saving it.
+
+## Write the recap
+
+At most 80 words (the script refuses more than 1,500 characters), short sentences made for the ear, in the language of the conversation.
+
+1. **The outcome first**: "Done.", "It failed.", or "I stopped, I need you to decide something."
+2. **What you did**, in one or two sentences.
+3. **What failed or is pending, and the next step**, above all anything the person must do.
+
+Rules: say only what you checked in this session (if you did not run the tests, say so; never say "done" unchecked). Spoken words, not text: no file paths, URLs, code, markdown, bullets, emoji or tables ("the settings file", not its path). Online voices receive the text, so leave out names of customers or other people, e-mail addresses, document numbers and secrets.
+
+Good: "It failed. The build breaks on one missing setting in the production file. I fixed the code but could not test the deploy. Next step: add the setting and run the deploy again."
+Bad: "Successfully completed the refactor of src/auth/login.ts (3 files changed)".
+
+## Change settings (what the person says, what you do)
+
+Voice services: `system` (the voice of the computer, default, no key), `minimax`, `google`, `gemini`, `elevenlabs`, `mistral`, `xai`. Gemini, ElevenLabs, Mistral and xAI are experimental (not tested with a real key yet).
+
+| The person says | You do |
+|---|---|
+| "I want the MiniMax voice" (any online service) | Follow "Add a key" below, then choose a voice and test. |
+| "which voices are there?" | `<cmd> voices --provider <service> --lang <code>`; offer two or three, voices of that language come first. |
+| "use this voice" | `<cmd> config set voices.<service>.<lang> <voice id>` then `<cmd> test --lang <code>`. |
+| "talk faster" / "slower" | `<cmd> config set speed 1.2` (0.5 to 2.0; 1.0 is normal). |
+| "make it sound calmer" | `<cmd> config set style "calm and warm"` (only some services use it; `<cmd> config show` says which). |
+| "read the recap by itself after long tasks" | `<cmd> config set mode auto`, then `<cmd> config set auto_after_minutes 5` (the number they said). Works only when voice-recap is installed as a Claude Code plugin. Say it speaks only after tasks longer than that, and never in runs nobody is watching (`claude -p`). |
+| "stop talking by itself" | `<cmd> config set mode on-request` |
+| "be quiet" / "stop" | `<cmd> stop` |
+| "always speak Portuguese" | `<cmd> config set language pt-BR` (back to following the conversation: `config set language auto`) |
+| "my key stopped working" | Follow "Add a key" again, then `<cmd> test`. |
+| "back to the normal voice" | `<cmd> config set provider system` |
+| "what are my settings?" / "does it work?" | `<cmd> config show` / `<cmd> test` (keys show only as configured or missing) |
+
+### Add a key (never in the chat)
+
+1. Tell the person what is about to happen: "I will open a small file; you paste your key in it."
+2. Run `<cmd> key <service> --lang <their language code>`. It opens the file in Notepad (TextEdit on a Mac) and prints where to get the key. Google accepts either a simple key (`GOOGLE_API_KEY`) or the path of a service account file (`GOOGLE_APPLICATION_CREDENTIALS`, the path, not the contents).
+3. Tell them, as numbered steps: get the key at the link below (create one if they have none); paste it right after the `=` sign; save with Ctrl+S (Cmd+S on a Mac); close the file; say "done".
+4. After "done": `<cmd> voices --provider <service> --lang <code>`, let them pick, `config set voices...`, `config set provider <service>`, `<cmd> test`.
+
+Where to get a key: minimax https://platform.minimax.io/user-center/basic-information/interface-key, google https://console.cloud.google.com/apis/credentials, gemini https://aistudio.google.com/apikey, elevenlabs https://elevenlabs.io/app/api/api-keys, mistral https://console.mistral.ai/api-keys, xai https://console.x.ai/team/default/api-keys.
+
+If the person pastes a key into the chat anyway: do not use or repeat it. Say it is now in the chat history, so they should create a new key at the service and replace it with the steps above. Never read `keys.env` and never print environment variables.
+
+## When something fails
+
+There are two cases. **A failure** prints a plain sentence and exits with code 1. **A fall back** exits with code 0: the online service failed but the computer's voice spoke instead, and notes follow the first line (what went wrong, what was used instead). A success with notes is not a plain success: always pass the notes on to the person, in your own plain words, and fix the cause the same way. In both cases include the recap text in the chat. The sentences below tell you what to do:
+
+| What it says | You do |
+|---|---|
+| no key / key not accepted | "Add a key" above, then `<cmd> test`. The script already spoke with the computer's voice. |
+| no credit, no connection, took too long | Say so in one line; offer to wait and retry, or `<cmd> config set provider system`. |
+| something it could not play | `<cmd> test --provider <service>`; if it fails again, `config set provider system`. |
+| too long | Shorten to under 80 words and run once more. |
+| no sound player (Linux) | Offer to install `alsa-utils` (or `pulseaudio-utils`, or `ffmpeg`); ask before running anything with `sudo`. |
+| no voice installed (Linux) | Install `espeak-ng` (for example `sudo apt install espeak-ng`). |
+| a voice service says it is switched off or needs billing (Google) | Not a key problem: tell the person to turn on the Text-to-Speech API and billing in their Google Cloud project (the message has the link); do not replace the key. |
+| the service is busy ("too many requests") | Say to wait a minute and try again; it is not a credit problem. |
+| setting not valid / not understood | `<cmd> config show`, then fix it with `config set`. |
+| "Something went wrong" | An error nobody expected. Run `<cmd> test --provider system`: if that works, go back to the computer voice with `config set provider system` and give the recap as text; if it also fails, give the recap as text only and tell the person plainly that the audio is not working. |
+| `node: command not found` | Voice-recap needs Node.js 18 or newer (nodejs.org). Say so and give the recap as text only. |
+
+Do not paste error traces at the person.

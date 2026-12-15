@@ -1,0 +1,8 @@
+{
+  "name": "voice-recap",
+  "description": "Speaks a short recap of what the agent just did, on request or automatically after long tasks.",
+  "version": "0.1.0",
+  "author": { "name": "alvarobatelli" },
+  "license": "MIT",
+  "keywords": ["voice", "tts", "audio", "recap", "accessibility"]
+}

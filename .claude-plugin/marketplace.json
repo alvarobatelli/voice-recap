@@ -1,0 +1,12 @@
+{
+  "name": "voice-recap",
+  "description": "Spoken recaps of what your coding agent just did.",
+  "owner": { "name": "alvarobatelli" },
+  "plugins": [
+    {
+      "name": "voice-recap",
+      "source": "./",
+      "description": "Speaks a short recap of what the agent just did, on request or automatically after long tasks."
+    }
+  ]
+}
