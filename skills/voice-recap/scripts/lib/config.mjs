@@ -43,6 +43,8 @@ export function home() {
 }
 export const configPath = () => join(home(), "config.json");
 export const keysPath = () => join(home(), "keys.env");
+// speak() writes this each time audio really started; the Stop hook reads it (docs/hooks-contract.md).
+export const spokeFile = () => join(home(), "spoke.json");
 
 // Creates the settings folder (private to the person on Mac and Linux) and returns it.
 export function ensureHome() {

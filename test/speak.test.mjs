@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { speak, SpeakError } from "../skills/voice-recap/scripts/lib/speak.mjs";
+import { speak, SpeakError, attemptMs, lastFile, spokeFile } from "../skills/voice-recap/scripts/lib/speak.mjs";
 import { DEFAULTS } from "../skills/voice-recap/scripts/lib/config.mjs";
 import { t } from "../skills/voice-recap/scripts/lib/i18n.mjs";
 import { NoPlayerError } from "../skills/voice-recap/scripts/lib/play.mjs";
@@ -29,10 +29,137 @@ test("empty and too-long text are refused", async () => {
   await inHome(async () => {
     const base = { cfg: cfg(), providers: { system: fakeSystem() }, play };
     await assert.rejects(speak({ ...base, text: "   " }), (e) => e instanceof SpeakError && e.msgKey === "empty_text");
-    await assert.rejects(speak({ ...base, text: "a".repeat(1501) }), (e) => e.msgKey === "too_long" && e.params.max === 1500);
-    const ok = await speak({ ...base, text: "a".repeat(1500) });
-    assert.equal(ok.chars, 1500);
+    await assert.rejects(speak({ ...base, text: "a".repeat(6001) }), (e) => e.msgKey === "too_long" && e.params.max === 6000);
+    const ok = await speak({ ...base, text: "a".repeat(6000) });
+    assert.equal(ok.chars, 6000);
   });
+});
+
+// 32 sentences of 99 characters: 3,199 characters, three parts of at most 1,500.
+const sentences = (n) => Array.from({ length: n }, () => "a".repeat(98) + ".").join(" ");
+const wavData = (file) => readFileSync(file).readUInt32LE(40);
+
+test("long text is made in parts and played as one file", async () => {
+  await inHome(async () => {
+    const calls = [], plays = [];
+    const r = await speak({ text: sentences(32), lang: "en", cfg: cfg(), providers: { system: fakeSystem(calls) }, play: async (f) => { plays.push(f); return { pid: 1 }; } });
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every((c) => c.text.length <= 1500));
+    assert.deepEqual(plays, [r.file]);
+    assert.equal(r.parts, 3);
+    assert.equal(wavData(r.file), 3 * 480);
+  });
+});
+
+test("at most 2 parts at a time, in order", async () => {
+  await inHome(async () => {
+    let now = 0, max = 0;
+    const sys = {
+      ...fakeSystem(),
+      synth: async (a) => {
+        now++; max = Math.max(max, now);
+        await new Promise((r) => setTimeout(r, 15));
+        now--;
+        return pcmToWav(Buffer.alloc(480, Number(a.text[0])), 24000);
+      },
+    };
+    // each part starts with its own digit, so the order in the file can be checked
+    const text = [1, 2, 3, 4].map((d) => String(d) + "a".repeat(1400) + ".").join(" ");
+    const r = await speak({ text, lang: "en", cfg: cfg(), providers: { system: sys }, play });
+    assert.equal(r.parts, 4);
+    assert.equal(max, 2);
+    const data = readFileSync(r.file).subarray(44);
+    assert.deepEqual([...data].filter((_, i) => i % 480 === 0), [1, 2, 3, 4]);
+  });
+});
+
+test("one voice per speech: a service that fails on part 2 sends the whole request to the system voice", async () => {
+  await inHome(async () => {
+    const sysCalls = [];
+    let n = 0;
+    const xai = {
+      id: "xai", supports: {}, listVoices: async () => [],
+      synth: async () => { if (++n === 2) throw new ProviderError("network", "down"); return wav(); },
+    };
+    const c = cfg({ provider: "xai", voices: { xai: { en: "v1" } } });
+    const r = await speak({ text: sentences(32), lang: "en", cfg: c, providers: { system: fakeSystem(sysCalls), xai }, play });
+    assert.equal(r.provider, "system");
+    assert.equal(r.fellBack, true);
+    assert.equal(sysCalls.length, 3);
+    assert.equal(r.notes.filter((x) => x === t("en", "fallback_system", { provider: "xai" })).length, 1);
+    assert.equal(wavData(r.file), 3 * 480);
+  }, { XAI_API_KEY: "test-key-123" });
+});
+
+test("the voice is chosen once per request", async () => {
+  await inHome(async () => {
+    const calls = [];
+    const r = await speak({ text: sentences(32), lang: "en", cfg: cfg(), providers: { system: fakeSystem(calls) }, play });
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every((c) => c.voice === "sys-en"));
+    assert.equal(r.notes.filter((x) => x.includes("Sys En")).length, 1);
+  });
+});
+
+test("a hung service stays inside the budget", async () => {
+  await inHome(async () => {
+    const xai = { id: "xai", supports: {}, listVoices: async () => [], synth: () => new Promise(() => {}) };
+    const c = cfg({ provider: "xai", voices: { xai: { en: "v1" } } });
+    const text = sentences(55); // 5,499 characters: four parts
+    const t0 = Date.now();
+    const r = await speak({ text, lang: "en", cfg: c, providers: { system: fakeSystem(), xai }, play, timeoutMs: 40 });
+    assert.equal(r.parts, 4);
+    assert.equal(r.provider, "system");
+    assert.ok(Date.now() - t0 < attemptMs(4, 40) + 500, `took ${Date.now() - t0}`);
+  }, { XAI_API_KEY: "test-key-123" });
+});
+
+test("attemptMs grows with the parts up to 2.5 times the base", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 9].map((n) => attemptMs(n)), [20000, 30000, 40000, 50000, 50000, 50000]);
+  assert.equal(attemptMs(4, 40), 100);
+});
+
+test("store picks the folder; last.json and spoke.json are written", async () => {
+  await inHome(async (h) => {
+    const now = 1_700_000_000_000;
+    const r = await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem() }, play, now, store: "out-loud" });
+    assert.equal(r.file.startsWith(join(h, "out-loud")), true);
+    assert.equal(lastFile("out-loud"), join(h, "out-loud", "last.json"));
+    const last = JSON.parse(readFileSync(lastFile("out-loud"), "utf8"));
+    assert.equal(last.file, r.file);
+    assert.equal(last.at, now);
+    assert.equal(spokeFile(), join(h, "spoke.json"));
+    assert.deepEqual(JSON.parse(readFileSync(spokeFile(), "utf8")), { at: now });
+    assert.equal(existsSync(join(h, "recaps")), false);
+  });
+});
+
+test("no player: no spoke.json, but last.json is still saved", async () => {
+  await inHome(async () => {
+    const r = await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem() }, play: async () => { throw new NoPlayerError(); } });
+    assert.equal(r.played, false);
+    assert.equal(existsSync(spokeFile()), false);
+    assert.equal(JSON.parse(readFileSync(lastFile(), "utf8")).file, r.file);
+  });
+});
+
+test("parts that cannot be joined: the computer voice raises join_failed", async () => {
+  await inHome(async () => {
+    let n = 0;
+    const sys = { ...fakeSystem(), synth: async () => pcmToWav(Buffer.alloc(480), n++ === 0 ? 24000 : 22050) };
+    await assert.rejects(speak({ text: sentences(32), lang: "en", cfg: cfg(), providers: { system: sys }, play }), (e) => e instanceof SpeakError && e.msgKey === "join_failed");
+  });
+});
+
+test("parts that cannot be joined: an online service falls back to the computer voice", async () => {
+  await inHome(async () => {
+    let n = 0;
+    const xai = { id: "xai", supports: {}, listVoices: async () => [], synth: async () => pcmToWav(Buffer.alloc(480), n++ === 0 ? 24000 : 22050) };
+    const c = cfg({ provider: "xai", voices: { xai: { en: "v1" } } });
+    const r = await speak({ text: sentences(32), lang: "en", cfg: c, providers: { system: fakeSystem(), xai }, play });
+    assert.equal(r.provider, "system");
+    assert.equal(r.fellBack, true);
+  }, { XAI_API_KEY: "test-key-123" });
 });
 
 test("provider without a key falls back to the system voice with the no_key note", async () => {
@@ -93,7 +220,7 @@ test("keep_audio keeps the newest WAVs only", async () => {
       utimesSync(f, new Date(2020, 0, 1, 0, 0, i + 1), new Date(2020, 0, 1, 0, 0, i + 1));
     });
     const r = await speak({ text: "Hello", lang: "en", cfg: cfg({ keep_audio: 2 }), providers: { system: fakeSystem() }, play });
-    const left = readdirSync(dir).sort();
+    const left = readdirSync(dir).filter((f) => f.endsWith(".wav")).sort(); // last.json lives here too
     assert.equal(left.length, 2);
     assert.ok(left.includes("20200101-000003.wav"));
     assert.ok(left.includes(r.file.split(/[\\/]/).pop()));

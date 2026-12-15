@@ -1,19 +1,29 @@
-// speak(): validate the text, pick provider + voice, synthesize inside one time budget,
-// fall back to the system voice with the reason, save the WAV, play it.
+// speak(): validate the text, cut it into parts, pick provider + voice once, synthesize the parts
+// inside one time budget, fall back to the system voice with the reason, join the parts into one
+// WAV, save it, play it, and leave the files "repeat" and the Stop hook read.
 import { mkdirSync, readdirSync, statSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { PROVIDERS } from "../providers/index.mjs";
 import { NoSystemVoiceError, ProviderError, tagProvider } from "../providers/errors.mjs";
-import { ensureHome, getKey } from "./config.mjs";
+import { ensureHome, getKey, home, spokeFile } from "./config.mjs";
 import { asProviderError, budget, withTimeout } from "./deadline.mjs";
 import { t } from "./i18n.mjs";
 import { NoPlayerError, play as realPlay } from "./play.mjs";
 import { listVoicesCached, resolveVoice } from "./voices.mjs";
-import { isWav } from "./wav.mjs";
+import { splitText } from "./split.mjs";
+import { isWav, joinWavs } from "./wav.mjs";
 
-export const MAX_CHARS = 1500;
-// One budget for a whole attempt with one service: listing its voices plus making the audio.
+export { spokeFile };
+export const MAX_CHARS = 6000;
+// Base budget for one attempt with one service: listing its voices plus making the audio.
 export const TIMEOUT_MS = 20000;
+const PARALLEL = 2;
+
+// The budget of one attempt with one service grows with the parts (20, 30, 40, 50 s) and stops
+// at 2.5 times the base: online plus computer voice stay under the 120 s default of a Bash tool.
+export const attemptMs = (parts, base = TIMEOUT_MS) => Math.min(base + (base / 2) * (parts - 1), base * 2.5);
+
+export const lastFile = (store = "recaps") => join(home(), store, "last.json");
 
 export class SpeakError extends Error {
   constructor(msgKey, params = {}) { super(msgKey); this.name = "SpeakError"; this.msgKey = msgKey; this.params = params; }
@@ -24,8 +34,8 @@ const stamp = (ms) => {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 };
 
-function saveWav(wav, now, keep) {
-  const dir = join(ensureHome(), "recaps");
+function saveWav(wav, now, keep, store) {
+  const dir = join(ensureHome(), store);
   mkdirSync(dir, { recursive: true });
   let file = join(dir, `${stamp(now)}.wav`);
   for (let n = 1; existsSync(file); n++) file = join(dir, `${stamp(now)}-${n}.wav`);
@@ -51,21 +61,44 @@ async function pickVoiceFor(mod, providerId, lang, key, ctx, notes) {
   return r.id;
 }
 
+// All the parts with the voice already chosen, PARALLEL at a time, in order. The first failure
+// stops new parts from starting and is the one that is raised.
+async function synthParts(mod, providerId, key, ctx, voice, lang) {
+  const { cfg, fetch, parts } = ctx;
+  const wavs = new Array(parts.length);
+  let next = 0, failed = false;
+  const one = async (text) => {
+    let wav;
+    try {
+      wav = await withTimeout(ctx.left(), (signal) => mod.synth({
+        text, voice, lang, speed: cfg.speed, style: mod.supports?.style ? cfg.style : "",
+        key: key?.value, keyName: key?.name, fetch, signal,
+      }));
+    } catch (e) {
+      if (e instanceof NoSystemVoiceError) throw e;
+      throw asProviderError(e, key?.value, providerId);
+    }
+    if (!isWav(wav)) throw tagProvider(new ProviderError("bad_response", "the audio is not a WAV file"), providerId);
+    return wav;
+  };
+  const worker = async () => {
+    while (!failed && next < parts.length) {
+      const i = next++;
+      try { wavs[i] = await one(parts[i]); } catch (e) { failed = true; throw e; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, parts.length) }, worker));
+  return wavs;
+}
+
 async function synthWith(mod, providerId, lang, key, ctx0, notes) {
-  const ctx = { ...ctx0, left: budget(ctx0.timeoutMs) };
-  const { cfg, fetch, text } = ctx;
+  const ctx = { ...ctx0, left: budget(attemptMs(ctx0.parts.length, ctx0.timeoutMs)) };
   const voice = await pickVoiceFor(mod, providerId, lang, key, ctx, notes);
-  let wav;
-  try {
-    wav = await withTimeout(ctx.left(), (signal) => mod.synth({
-      text, voice, lang, speed: cfg.speed, style: mod.supports?.style ? cfg.style : "",
-      key: key?.value, keyName: key?.name, fetch, signal,
-    }));
-  } catch (e) {
-    if (e instanceof NoSystemVoiceError) throw e;
-    throw asProviderError(e, key?.value, providerId);
+  const wav = joinWavs(await synthParts(mod, providerId, key, ctx, voice, lang));
+  if (!wav) {
+    if (providerId === "system") throw new SpeakError("join_failed");
+    throw tagProvider(new ProviderError("bad_response", "the audio parts do not match"), providerId);
   }
-  if (!isWav(wav)) throw tagProvider(new ProviderError("bad_response", "the audio is not a WAV file"), providerId);
   return { wav, voice };
 }
 
@@ -83,13 +116,13 @@ async function synthSystem(providers, lang, ctx, notes) {
   }
 }
 
-export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = Date.now(), providers = PROVIDERS, play = realPlay, timeoutMs = TIMEOUT_MS }) {
+export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = Date.now(), providers = PROVIDERS, play = realPlay, timeoutMs = TIMEOUT_MS, store = "recaps" }) {
   const body = String(text ?? "").trim();
   const msgLang = cfg.language && cfg.language !== "auto" ? cfg.language : (lang ?? "en");
   if (!body) throw new SpeakError("empty_text");
   if (body.length > MAX_CHARS) throw new SpeakError("too_long", { max: MAX_CHARS });
   const useLang = lang ?? (cfg.language && cfg.language !== "auto" ? cfg.language : "en");
-  const ctx = { cfg, fetch, timeoutMs, msgLang, now, text: body };
+  const ctx = { cfg, fetch, timeoutMs, msgLang, now, parts: splitText(body) };
   const notes = cfg.broken ? [t(msgLang, "config_broken")] : [];
   let providerId = cfg.provider || "system";
   let result = null;
@@ -117,7 +150,8 @@ export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = D
       throw tagProvider(e, "system");
     }
   }
-  const file = saveWav(result.wav, now, cfg.keep_audio ?? 20);
+  const file = saveWav(result.wav, now, cfg.keep_audio ?? 20, store);
+  writeFileSync(lastFile(store), JSON.stringify({ file, at: now }));
   let played = true;
   try {
     await play(file);
@@ -126,5 +160,6 @@ export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = D
     played = false;
     notes.push(t(msgLang, "no_player", { file }));
   }
-  return { provider: providerId, voice: result.voice ?? "default", chars: body.length, file, fellBack, played, notes };
+  if (played) writeFileSync(spokeFile(), JSON.stringify({ at: now }));
+  return { provider: providerId, voice: result.voice ?? "default", chars: body.length, parts: ctx.parts.length, file, fellBack, played, notes };
 }
