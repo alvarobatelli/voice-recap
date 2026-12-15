@@ -1,6 +1,6 @@
 {
   "name": "voice-recap",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Speaks a short recap of what a coding agent just did, with the system voice or an online voice of your choice.",
   "type": "module",
   "license": "MIT",

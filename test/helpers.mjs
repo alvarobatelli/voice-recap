@@ -27,7 +27,8 @@ export function cleanEnv(home, extra = {}) {
   delete env.VOICE_RECAP_TEST_PROVIDER;
   delete env.VOICE_RECAP_DISABLE;
   delete env.CLAUDE_CODE_SESSION_ATTENDED;
-  return { ...env, VOICE_RECAP_HOME: home, ...extra };
+  // Tests never read the real Claude Code history: both roots point inside the temp home.
+  return { ...env, VOICE_RECAP_HOME: home, VOICE_RECAP_HISTORY_DIR: join(home, "no-history"), CLAUDE_CONFIG_DIR: join(home, "no-claude"), ...extra };
 }
 
 // Run fn with env vars set, then restore them.

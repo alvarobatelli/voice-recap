@@ -26,6 +26,7 @@ You just talk to your agent. Say things like:
 | You say | What happens |
 |---|---|
 | "Read me the summary." / "Give me a voice recap." | It speaks a short recap of what it did. It starts with the result. |
+| "Give me a voice recap of yesterday." / "Read me last week's summary." | It speaks a recap of that period (see "Recap of yesterday or last week" below). |
 | "I want the MiniMax voice." | It guides you through adding your key (steps below), then uses that voice. |
 | "Which voices are there in Portuguese?" | It lists a few and you pick one. |
 | "Talk a bit faster." | Changes the speed. |
@@ -37,6 +38,15 @@ You just talk to your agent. Say things like:
 Finishing a task never triggers audio on its own. It speaks only when you ask, or when you turn on the automatic mode.
 
 Out of the box it uses the voice of your own computer: free, no account, nothing to set up.
+
+## Recap of yesterday or last week (experimental)
+
+Ask for audio about a past period: "give me a voice recap of yesterday", "read me last week's summary", "recap of the last 7 days". Your agent looks at what you did with it in that period, and at the changes saved in the project (git), and tells you out loud. It always starts by saying which days it is talking about.
+
+- The part about your conversations works only in **Claude Code**. In another agent (Codex, Gemini CLI and others) you still get the part about saved changes, as long as the project uses git.
+- If nothing was recorded for that period, it says so; it does not make things up.
+- A question in text, like "what did we do yesterday?", is answered in text. Audio only comes when you ask for audio.
+- It only looks at the project folder you are in, and Claude Code keeps its history for 30 days.
 
 ## Use a nicer voice (add a key)
 
@@ -119,8 +129,11 @@ Then start a new Claude Code session (or run `/reload-plugins` in an open one).
 | `key <provider> [--lang xx]` | opens `keys.env` in your editor |
 | `test [--provider p] [--lang xx]` | speaks a test phrase |
 | `stop` | stops the audio |
+| `history --from YYYY-MM-DD --to YYYY-MM-DD [--cwd folder] [--lang xx]` | prints a digest of a period for the agent to turn into a spoken recap (experimental) |
 
 Unknown options are refused with a message, never ignored.
+
+**Period recap (experimental).** `history` prints a plain-text digest: the person's real requests (first 300 characters) with the last answer of each turn, grouped by local day, then the git commits of the same folder (up to 50, `git log` with an argument list, no shell). Both dates are local days, inclusive; the command never parses words like "yesterday", the agent maps them to dates (`SKILL.md`). The Claude Code part reads `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects` (`VOICE_RECAP_HISTORY_DIR` points at another projects folder, which the tests use), picks the folders of the working directory and its subfolders, streams each transcript line by line and never prints a raw line: sub-agent transcripts, tool calls and results, injected reminders and non-human entries are dropped, and key-shaped strings and e-mail addresses become `***`. The output is capped at about 40 KB; long periods get shorter lines, then no answers, then fewer requests, and the digest says so. The session format is internal to Claude Code and can change on any release: if it is not recognized the digest says so and uses git only (details in [docs/history-format.md](docs/history-format.md)). Reading one very large session file takes a few seconds.
 
 **Settings** (`~/.voice-recap/config.json`; set `VOICE_RECAP_HOME` to use another folder):
 

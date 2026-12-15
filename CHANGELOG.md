@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0]
+
+### Added
+
+- Spoken recap of a period (experimental): the new `history --from YYYY-MM-DD --to YYYY-MM-DD [--cwd folder] [--lang xx]` command prints a compact digest (what was asked and answered, plus the git commits of the same folder) that the agent turns into a spoken recap of yesterday, last week or the last 7 days. Dates are local days; the agent maps words like "yesterday" to dates (see `SKILL.md`).
+- The history part reads Claude Code session history (`CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects`) and works only in Claude Code; the git part works with any agent. With no Claude history the digest says it used git only, and with nothing at all it says nothing was recorded.
+- The digest hides keys, tokens and e-mail addresses, stays under about 40 KB (shorter lines, then no answers, then fewer requests for long periods, and it says so), and never prints raw transcript lines.
+
+### Known limits
+
+- The Claude Code session format is internal to Claude Code and can change on any release; if it is not recognized, the digest says so and uses git only. Claude Code keeps history for 30 days.
+- A very long session file (hundreds of MB) takes a few seconds to read.
+
 ## [Unreleased]
 
 ### Added

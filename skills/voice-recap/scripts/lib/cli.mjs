@@ -7,6 +7,7 @@ import { ConfigError, KEY_URL, PROVIDER_IDS, getKey, loadConfig, saveConfig, set
 import { asProviderError, withTimeout } from "./deadline.mjs";
 import { openKeyFile } from "./editor.mjs";
 import { t } from "./i18n.mjs";
+import { historyDigest } from "./history.mjs";
 import { play, stop } from "./play.mjs";
 import { SpeakError, TIMEOUT_MS, speak } from "./speak.mjs";
 import { listVoicesCached, pickVoice } from "./voices.mjs";
@@ -15,6 +16,7 @@ import { listVoicesCached, pickVoice } from "./voices.mjs";
 const OPTIONS = {
   speak: ["lang", "provider", "voice"], test: ["lang", "provider", "voice"],
   voices: ["provider", "lang"], key: ["lang"], config: [], stop: [],
+  history: ["from", "to", "cwd", "lang"],
 };
 
 function parseFlags(command, args) {
@@ -119,6 +121,10 @@ function cmdKey(cfg, flags, rest) {
   out(t(lang, r.opened ? "key_opened" : "key_manual", { file: r.file, line: r.line, url: KEY_URL[provider] }));
 }
 
+async function cmdHistory(cfg, flags) {
+  out(await historyDigest({ from: flags.from, to: flags.to, cwd: flags.cwd, lang: langOf(cfg, flags) }));
+}
+
 async function cmdTest(cfg, flags, rt) {
   const lang = langOf(cfg, flags);
   const r = await speak({ text: t(lang, "test_phrase"), lang, cfg: withOverrides(cfg, flags), providers: rt.providers, play: rt.play });
@@ -136,6 +142,7 @@ async function main(argv, rt) {
     case "config": return cmdConfig(cfg, rest);
     case "key": return cmdKey(cfg, flags, rest);
     case "test": return cmdTest(cfg, flags, rt);
+    case "history": return cmdHistory(cfg, flags);
     case "stop": return out(t(cfg.language, stop().stopped ? "stopped" : "nothing_playing"));
     default: return fail(t(cfg.language, "usage"));
   }

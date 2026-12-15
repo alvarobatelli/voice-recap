@@ -26,6 +26,7 @@ Usa outro agente de código (Codex, Gemini CLI e outros)? Num terminal, rode `np
 | Você diz | O que acontece |
 |---|---|
 | "Me fala o resumo." / "Me dá um resumo em áudio." | Ele fala um resumo curto do que fez, começando pelo resultado. |
+| "Me dá um resumo em áudio de ontem." / "Me fala o resumo da semana passada." | Ele fala um resumo desse período (veja "Resumo de ontem ou da semana passada" abaixo). |
 | "Quero a voz do MiniMax." | Ele guia você para colocar a sua chave (passos abaixo) e passa a usar essa voz. |
 | "Quais vozes em português existem?" | Ele lista algumas e você escolhe uma. |
 | "Fala um pouco mais rápido." | Muda a velocidade. |
@@ -37,6 +38,15 @@ Usa outro agente de código (Codex, Gemini CLI e outros)? Num terminal, rode `np
 Terminar uma tarefa nunca dispara o áudio sozinho. Ele só fala quando você pede ou quando você liga o modo automático.
 
 De cara ele usa a voz do seu próprio computador: grátis, sem conta, sem configurar nada.
+
+## Resumo de ontem ou da semana passada (experimental)
+
+Peça áudio sobre um período que passou: "me dá um resumo em áudio de ontem", "me fala o resumo da semana passada", "resumo dos últimos 7 dias". O seu agente olha o que você fez com ele nesse período e as mudanças salvas no projeto (git), e conta em voz alta. Ele sempre começa dizendo de quais dias está falando.
+
+- A parte sobre as suas conversas só funciona no **Claude Code**. Em outro agente (Codex, Gemini CLI e outros) você ainda recebe a parte das mudanças salvas, desde que o projeto use git.
+- Se nada foi registrado nesse período, ele diz isso; não inventa.
+- Uma pergunta por texto, como "o que fizemos ontem?", é respondida por texto. Áudio só vem quando você pede áudio.
+- Ele olha só a pasta do projeto em que você está, e o Claude Code guarda o histórico por 30 dias.
 
 ## Usar uma voz melhor (colocar uma chave)
 
@@ -119,8 +129,11 @@ Depois abra uma nova sessão do Claude Code (ou rode `/reload-plugins` numa já 
 | `key <provedor> [--lang xx]` | abre o `keys.env` no seu editor |
 | `test [--provider p] [--lang xx]` | fala uma frase de teste |
 | `stop` | para o áudio |
+| `history --from AAAA-MM-DD --to AAAA-MM-DD [--cwd pasta] [--lang xx]` | imprime um resumo-base de um período para o agente transformar em resumo falado (experimental) |
 
 Opção desconhecida é recusada com uma mensagem, nunca ignorada.
+
+**Resumo de um período (experimental).** O `history` imprime um texto simples: os pedidos reais da pessoa (primeiros 300 caracteres) com a última resposta de cada rodada, agrupados por dia local, e depois os commits do git da mesma pasta (até 50, `git log` com lista de argumentos, sem shell). As duas datas são dias locais, inclusivos; o comando nunca interpreta palavras como "ontem", o agente as converte em datas (`SKILL.md`). A parte do Claude Code lê `$CLAUDE_CONFIG_DIR/projects` ou `~/.claude/projects` (`VOICE_RECAP_HISTORY_DIR` aponta para outra pasta de projetos, usada pelos testes), escolhe as pastas do diretório de trabalho e de suas subpastas, lê cada transcrição linha a linha e nunca imprime uma linha crua: transcrições de subagentes, chamadas e resultados de ferramentas, lembretes injetados e entradas que não são da pessoa são descartados, e trechos com cara de chave e endereços de e-mail viram `***`. A saída é limitada a cerca de 40 KB; períodos longos ganham linhas mais curtas, depois ficam sem respostas, depois com menos pedidos, e o resumo-base avisa. O formato das sessões é interno do Claude Code e pode mudar em qualquer versão: se não for reconhecido, o resumo-base avisa e usa só o git (detalhes em [docs/history-format.md](docs/history-format.md)). Ler um arquivo de sessão muito grande leva alguns segundos.
 
 **Configuração** (`~/.voice-recap/config.json`; defina `VOICE_RECAP_HOME` para usar outra pasta):
 
