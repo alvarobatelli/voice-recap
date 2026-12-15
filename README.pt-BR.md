@@ -1,5 +1,7 @@
 # voice-recap
 
+![voice-recap: seu agente de código conta em voz alta o que acabou de fazer](docs/banner.jpg)
+
 [English](README.md)
 
 Seu agente de código conta em voz alta o que acabou de fazer: se deu certo, o que mudou e qual é o próximo passo. Você pode sair de perto durante uma tarefa longa e saber, ao voltar, se ele precisa de você.

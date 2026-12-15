@@ -1,5 +1,7 @@
 # voice-recap
 
+![voice-recap: your coding agent tells you out loud what it just did](docs/banner.jpg)
+
 [Português (Brasil)](README.pt-BR.md)
 
 Your coding agent tells you out loud what it just did: whether it worked, what changed and what comes next. You can step away from a long task and know, when you come back, whether it needs you.
