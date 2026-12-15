@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-15
+
+### Added
+
+- `repeat` plays the last request again, with no new synthesis.
+
+### Changed
+
+- Texts of up to 6,000 characters are accepted. They are made in parts at sentence ends and played as one audio, with one voice only. If an online service fails on any part, the whole request is made again with the voice of the computer.
+- `stop` works on speeches of up to 20 minutes.
+
+### Fixed
+
+- The automatic recap no longer cuts a speech that played during the request.
+
 ## [0.3.0] - 2026-12-15
 
 ### Changed

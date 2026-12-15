@@ -52,6 +52,7 @@ You just talk to your agent. Say things like:
 | "Which voices are there in Portuguese?" | It lists a few and you pick one. |
 | "Talk a bit faster." | Changes the speed. |
 | "Stop." | Silences the audio that is playing. |
+| "Say it again." | Plays the last audio again, without making it a second time. |
 | "Back to the normal voice." | Goes back to the voice of your computer. |
 
 ## Recap of yesterday or last week (experimental)

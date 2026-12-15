@@ -34,9 +34,11 @@ In PowerShell pipe a here-string instead (`@'` newline text newline `'@ | node .
 
 Then show the same recap in the chat in one short line. The audio plays in the background: do not wait for it and do not run it again. `speak` also accepts `--provider <service>` and `--voice <voice>` to try something for this one recap without saving it.
 
+A text over 1,500 characters is made in parts, so give the command a time limit of 3 minutes (in Claude Code, `timeout: 180000` on the Bash call).
+
 ## Write the recap
 
-At most 80 words, or 150 for a period of several days (the script refuses more than 1,500 characters), short sentences made for the ear, in the language of the conversation.
+At most 80 words, or 150 for a period of several days (the script refuses more than 6,000 characters), short sentences made for the ear, in the language of the conversation.
 
 1. **The outcome first**: "Done.", "It failed.", or "I stopped, I need you to decide something."
 2. **What you did**, in one or two sentences.
@@ -76,6 +78,7 @@ Voice services: `system` (the voice of the computer, default, no key), `minimax`
 | "read the recap by itself after long tasks" | It is on by default after 2 minutes. Run `<cmd> config set mode auto` (in case it was turned off), then `<cmd> config set auto_after_minutes 5` (the number they said). Works only when voice-recap is installed as a Claude Code plugin. Say it speaks only after tasks longer than that, and never in runs nobody is watching (`claude -p`). |
 | "stop talking by itself" | `<cmd> config set mode on-request` |
 | "be quiet" / "stop" | `<cmd> stop` |
+| "say it again" / "repeat that" | `<cmd> repeat` (plays the last audio again, with no new synthesis) |
 | "always speak Portuguese" | `<cmd> config set language pt-BR` (back to following the conversation: `config set language auto`) |
 | "my key stopped working" | Follow "Add a key" again, then `<cmd> test`. |
 | "back to the normal voice" | `<cmd> config set provider system` |
