@@ -3,7 +3,7 @@
 // time and, once per request, asks the agent for a spoken recap if it ran long.
 // Files only, no network. Any error means: exit 0 and print nothing, so the hook can never
 // break the session. Contract: docs/hooks-contract.md.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { home, loadConfig } from "./config.mjs";
 import { t } from "./i18n.mjs";
@@ -47,10 +47,15 @@ function removeState(id) {
   rmSync(markerFile(id), { force: true });
 }
 
+// Files of sessions that never reached Stop (window closed, crash) are removed after 24 h.
+// lstat: a link is never followed, and only plain files are deleted.
 function cleanOldSessions(now) {
   for (const name of readdirSync(sessionsDir())) {
     const file = join(sessionsDir(), name);
-    try { if (now - statSync(file).mtimeMs > STALE_MS) rmSync(file, { force: true }); } catch { /* skip */ }
+    try {
+      const st = lstatSync(file);
+      if (st.isFile() && now - st.mtimeMs > STALE_MS) rmSync(file, { force: true });
+    } catch { /* skip */ }
   }
 }
 

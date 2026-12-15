@@ -14,7 +14,7 @@ You write a short recap of what you did. A small script (`voice-recap.mjs`, plai
 
 - The person asks for a spoken or audio recap: do it.
 - The person asks for a spoken recap of a period ("voice recap of yesterday", "resumo falado da semana"): see "Recap of a period". A question in text ("what did we do yesterday?") gets a text answer, not audio.
-- A hook message says "This task took N min. Use the voice-recap skill now": do it once, then stop. Never speak twice for the same task.
+- A hook message says "This task took N min. Use the voice-recap skill now": do it once, then stop. Never speak twice for the same task. After speaking a recap that a hook asked for, end the one-line chat recap with a short note that is not spoken, in the language of the conversation: `(Say "stop talking by itself" to turn this off.)`
 - The person wants to change the voice, the service, the speed, the language or the automatic mode: see "Change settings".
 - Anything else (finishing a task, "thanks", a short answer): do not speak.
 
@@ -73,7 +73,7 @@ Voice services: `system` (the voice of the computer, default, no key), `minimax`
 | "use this voice" | `<cmd> config set voices.<service>.<lang> <voice id>` then `<cmd> test --lang <code>`. |
 | "talk faster" / "slower" | `<cmd> config set speed 1.2` (0.5 to 2.0; 1.0 is normal). |
 | "make it sound calmer" | `<cmd> config set style "calm and warm"` (only some services use it; `<cmd> config show` says which). |
-| "read the recap by itself after long tasks" | `<cmd> config set mode auto`, then `<cmd> config set auto_after_minutes 5` (the number they said). Works only when voice-recap is installed as a Claude Code plugin. Say it speaks only after tasks longer than that, and never in runs nobody is watching (`claude -p`). |
+| "read the recap by itself after long tasks" | It is on by default after 2 minutes. Run `<cmd> config set mode auto` (in case it was turned off), then `<cmd> config set auto_after_minutes 5` (the number they said). Works only when voice-recap is installed as a Claude Code plugin. Say it speaks only after tasks longer than that, and never in runs nobody is watching (`claude -p`). |
 | "stop talking by itself" | `<cmd> config set mode on-request` |
 | "be quiet" / "stop" | `<cmd> stop` |
 | "always speak Portuguese" | `<cmd> config set language pt-BR` (back to following the conversation: `config set language auto`) |

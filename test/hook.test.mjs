@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { decideStop } from "../skills/voice-recap/scripts/lib/hook.mjs";
@@ -23,6 +23,7 @@ const prompt = (extra = {}) => ({ session_id: SID, hook_event_name: "UserPromptS
 const stop = (extra = {}) => ({ session_id: SID, hook_event_name: "Stop", stop_hook_active: false, ...extra });
 const setConfig = (h, cfg) => writeFileSync(join(h, "config.json"), JSON.stringify(cfg));
 const auto = (minutes) => ({ mode: "auto", auto_after_minutes: minutes });
+const onRequest = () => ({ mode: "on-request", auto_after_minutes: 2 });
 const sessionFiles = (h) => (existsSync(join(h, "sessions")) ? readdirSync(join(h, "sessions")).sort() : []);
 
 const base = { cfg: { mode: "auto", auto_after_minutes: 2 }, sessionId: SID, retry: false, marker: false, lang: "en" };
@@ -64,6 +65,7 @@ test("decideStop: the reason asks for the result first, in under 80 words", () =
 
 test("hook prompt writes the start time only in auto mode", () => {
   const h = tmpHome("hook");
+  setConfig(h, onRequest());
   assert.equal(runHook(h, "prompt", prompt()).status, 0);
   assert.deepEqual(sessionFiles(h), [], "on-request: zero writes");
   setConfig(h, auto(2));
@@ -71,6 +73,30 @@ test("hook prompt writes the start time only in auto mode", () => {
   assert.equal(r.status, 0);
   assert.equal(r.stdout, "");
   assert.deepEqual(sessionFiles(h), [`${SID}.json`]);
+  cleanup(h);
+});
+
+test("no config.json at all: the prompt hook writes the start time and the stop hook blocks after 2 minutes", () => {
+  const h = tmpHome("hook");
+  assert.equal(existsSync(join(h, "config.json")), false);
+  assert.equal(runHook(h, "prompt", prompt()).status, 0);
+  assert.deepEqual(sessionFiles(h), [`${SID}.json`], "auto is the default: the start time is saved");
+  assert.equal(runHook(h, "stop", stop()).stdout, "", "a short task is not asked for a recap");
+  runHook(h, "prompt", prompt());
+  writeFileSync(join(h, "sessions", `${SID}.json`), JSON.stringify({ started: Date.now() - 3 * MIN }));
+  const r = runHook(h, "stop", stop());
+  assert.equal(JSON.parse(r.stdout).decision, "block");
+  assert.match(JSON.parse(r.stdout).reason, /3 min/);
+  cleanup(h);
+});
+
+test("a saved on-request mode keeps both hooks silent even after a long task", () => {
+  const h = tmpHome("hook");
+  setConfig(h, onRequest());
+  runHook(h, "prompt", prompt());
+  mkdirSync(join(h, "sessions"));
+  writeFileSync(join(h, "sessions", `${SID}.json`), JSON.stringify({ started: Date.now() - 9 * MIN }));
+  assert.equal(runHook(h, "stop", stop()).stdout, "");
   cleanup(h);
 });
 
@@ -210,6 +236,26 @@ test("sessions older than 24 h are deleted when a new prompt arrives", () => {
   utimesSync(old, long, long);
   runHook(h, "prompt", prompt());
   assert.deepEqual(sessionFiles(h), [`${SID}.json`]);
+  cleanup(h);
+});
+
+test("cleanup of old start times: only plain files, a link is never followed", () => {
+  const h = tmpHome("hook");
+  setConfig(h, auto(2));
+  const dir = join(h, "sessions");
+  mkdirSync(dir);
+  const outside = join(h, "outside.txt");
+  writeFileSync(outside, "keep me");
+  const long = new Date(Date.now() - 25 * 3600 * 1000);
+  utimesSync(outside, long, long);
+  let linked = true;
+  try { symlinkSync(outside, join(dir, "link.json")); } catch { linked = false; }
+  const fresh = join(dir, "fresh-session.json");
+  writeFileSync(fresh, JSON.stringify({ started: Date.now() }));
+  runHook(h, "prompt", prompt());
+  assert.ok(existsSync(outside), "the target of a link is never touched");
+  assert.ok(existsSync(fresh), "a recent file stays");
+  if (linked) assert.ok(readdirSync(dir).includes("link.json"), "the link itself is not followed to decide its age");
   cleanup(h);
 });
 

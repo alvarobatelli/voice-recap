@@ -25,7 +25,7 @@ export const KEY_URL = {
 export const PROVIDER_IDS = ["system", ...Object.keys(KEY_ENV)];
 
 export const DEFAULTS = Object.freeze({
-  mode: "on-request", auto_after_minutes: 2, provider: "system", voices: {},
+  mode: "auto", auto_after_minutes: 2, provider: "system", voices: {},
   language: "auto", speed: 1.0, style: "", keep_audio: 20,
 });
 

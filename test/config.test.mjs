@@ -14,9 +14,27 @@ test("loadConfig without a file returns the defaults", () => {
     const cfg = loadConfig();
     assert.deepEqual({ ...cfg }, { ...DEFAULTS });
     assert.equal(cfg.broken, undefined);
-    assert.equal(cfg.mode, "on-request");
+    assert.equal(cfg.mode, "auto");
     assert.equal(cfg.auto_after_minutes, 2);
     assert.equal(cfg.provider, "system");
+  });
+  cleanup(h);
+});
+
+test("the default mode is auto after 2 minutes", () => {
+  assert.equal(DEFAULTS.mode, "auto");
+  assert.equal(DEFAULTS.auto_after_minutes, 2);
+});
+
+test("a saved config with mode on-request still loads as on-request (no migration)", () => {
+  const h = tmpHome();
+  writeFileSync(join(h, "config.json"), JSON.stringify({ mode: "on-request", auto_after_minutes: 2 }));
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    const cfg = loadConfig();
+    assert.equal(cfg.mode, "on-request");
+    assert.equal(cfg.broken, undefined);
+    saveConfig(setField(cfg, "provider", "xai"));
+    assert.equal(loadConfig().mode, "on-request", "saveConfig keeps the saved mode");
   });
   cleanup(h);
 });
@@ -56,7 +74,7 @@ test("setField validates ranges and values", () => {
   assert.throws(() => setField(cfg, "provider", "nope"), ConfigError);
   assert.equal(setField(cfg, "provider", "xai").provider, "xai");
   assert.throws(() => setField(cfg, "nope", "1"), ConfigError);
-  assert.equal(cfg.mode, "on-request", "setField must not mutate its input");
+  assert.equal(cfg.mode, DEFAULTS.mode, "setField must not mutate its input");
 });
 
 test("setField writes nested voices.<provider>.<lang>", () => {

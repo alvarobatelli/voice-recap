@@ -4,9 +4,25 @@
 
 [English](README.md)
 
-Seu agente de código conta em voz alta o que acabou de fazer: se deu certo, o que mudou e qual é o próximo passo. Você pode sair de perto durante uma tarefa longa e saber, ao voltar, se ele precisa de você.
+**Seu agente de código te avisa em voz alta quando termina. Vá tomar um café.**
+
+Tarefa longa prende você na frente da tela. Você confere o terminal a cada poucos minutos, ou sai de perto e volta para descobrir que ele parou faz tempo, esperando você.
+
+Com o voice-recap você escuta de longe: se deu certo, o que mudou e qual é o próximo passo.
 
 > "Concluído. O erro do login foi corrigido e os testes passam. Não mexi na página de cadastro. Próximo passo: revisar a mudança e juntar ao código principal."
+
+## Como funciona
+
+1. **Instale** no Claude Code (duas linhas, logo abaixo).
+2. **Passe uma tarefa longa** para o seu agente e saia de perto.
+3. **Escute.** Quando uma tarefa passa de 2 minutos, o agente fala um resumo curto assim que termina. Tarefa curta fica em silêncio.
+
+Prefere que ele não fale sozinho? Diga "para de falar sozinho". Quer de volta? Diga "liga o automático".
+
+Ele usa a voz do seu próprio computador: grátis, sem conta, sem configurar nada. Vozes melhores são opcionais.
+
+No Codex, no Gemini CLI e em outros agentes ele fala quando você pede ("me fala o resumo"). Falar sozinho depois de tarefas longas exige o plugin do Claude Code.
 
 ## Instalar
 
@@ -27,19 +43,16 @@ Usa outro agente de código (Codex, Gemini CLI e outros)? Num terminal, rode `np
 
 | Você diz | O que acontece |
 |---|---|
-| "Me fala o resumo." / "Me dá um resumo em áudio." | Ele fala um resumo curto do que fez, começando pelo resultado. |
+| "Para de falar sozinho." | Desliga o resumo automático. Daí em diante ele só fala quando você pede. |
+| "Liga o automático." | Liga de novo. |
+| "Só depois de tarefas de mais de 10 minutos." | Muda o tempo (de fábrica são 2 minutos). |
+| "Me fala o resumo." / "Me dá um resumo em áudio." | Ele fala um resumo curto do que fez, a qualquer hora, começando pelo resultado. |
 | "Me dá um resumo em áudio de ontem." / "Me fala o resumo da semana passada." | Ele fala um resumo desse período (veja "Resumo de ontem ou da semana passada" abaixo). |
 | "Quero a voz do MiniMax." | Ele guia você para colocar a sua chave (passos abaixo) e passa a usar essa voz. |
 | "Quais vozes em português existem?" | Ele lista algumas e você escolhe uma. |
 | "Fala um pouco mais rápido." | Muda a velocidade. |
-| "Fala o resumo sozinho depois de tarefas de mais de 5 minutos." / "Liga o automático." | Liga o modo automático (veja abaixo). |
-| "Para de falar sozinho." | Desliga o modo automático. |
 | "Para." | Cala o áudio que está tocando. |
 | "Volta para a voz normal." | Volta para a voz do seu computador. |
-
-Terminar uma tarefa nunca dispara o áudio sozinho. Ele só fala quando você pede ou quando você liga o modo automático.
-
-De cara ele usa a voz do seu próprio computador: grátis, sem conta, sem configurar nada.
 
 ## Resumo de ontem ou da semana passada (experimental)
 
@@ -73,9 +86,11 @@ Onde pegar a chave:
 
 Se um serviço falhar (sem crédito, sem internet, chave errada), o voice-recap fala com a voz do seu computador e conta o motivo.
 
-## Modo automático (só no Claude Code)
+## Resumo automático (só no Claude Code)
 
-Diga "fala o resumo sozinho depois de tarefas de mais de 5 minutos". Quando uma tarefa demora mais do que o tempo escolhido, o agente fala um resumo ao terminar. Tarefa curta fica de fora. Exige a instalação como plugin do Claude Code, acima.
+Já vem ligado. Quando uma tarefa passa de 2 minutos, o agente fala um resumo assim que termina; tarefa mais curta fica de fora. Mude o tempo dizendo "só depois de tarefas de mais de 10 minutos", ou desligue com "para de falar sozinho". Exige a instalação como plugin do Claude Code, acima, e fica em silêncio quando ninguém está olhando (veja "Para quem é técnico").
+
+Se você usa uma voz paga, cada resumo automático é cobrado como qualquer outro resumo. Veio de uma versão anterior e já mudou alguma configuração? A sua escolha salva continua valendo: diga "liga o automático" para ter o resumo automático.
 
 ## Quais vozes existem
 
@@ -115,7 +130,7 @@ Depois abra uma nova sessão do Claude Code (ou rode `/reload-plugins` numa já 
 
 **Chaves como variáveis de ambiente.** No lugar do arquivo `keys.env`, dá para definir `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (ou `GOOGLE_APPLICATION_CREDENTIALS`, o caminho de um arquivo JSON de conta de serviço), `MISTRAL_API_KEY` ou `XAI_API_KEY`. O arquivo vence: a variável só vale quando o `keys.env` não tem valor para aquele serviço (no Google, nenhum valor para os dois nomes). O `config show` diz de onde vem cada chave: "configured (key file)" ou "configured (environment)". O arquivo fica em `~/.voice-recap/keys.env` (no Mac e no Linux o voice-recap deixa a pasta privada, modo 700, e o arquivo em modo 600). Dá para colar a chave logo depois do `=` ou sozinha na linha de baixo de um `NOME=` vazio; uma ` # anotação` depois da chave, na mesma linha, é ignorada.
 
-**Modo automático e execuções sem ninguém olhando.** O gancho `Stop` também pediria o resumo no `claude -p` e em outras execuções em que ninguém está acompanhando. O voice-recap pula essas: não faz nada quando o Claude Code define `CLAUDE_CODE_SESSION_ATTENDED=0` (observado no Claude Code 2.1.337; essa variável não está na documentação oficial, e o `stdin.isTTY` não distingue os casos, porque não é um terminal em nenhum gancho). O jeito garantido para scripts: defina `VOICE_RECAP_DISABLE=1` e os dois ganchos saem calados, não importa o que o Claude Code faça. Se você roda `claude -p` num script com o modo automático ligado, defina essa variável.
+**Modo automático e execuções sem ninguém olhando.** O gancho `Stop` também pediria o resumo no `claude -p` e em outras execuções em que ninguém está acompanhando. O voice-recap pula essas: não faz nada quando o Claude Code define `CLAUDE_CODE_SESSION_ATTENDED=0` (observado no Claude Code 2.1.337; essa variável não está na documentação oficial, e o `stdin.isTTY` não distingue os casos, porque não é um terminal em nenhum gancho). O jeito garantido para scripts: defina `VOICE_RECAP_DISABLE=1` e os dois ganchos saem calados, não importa o que o Claude Code faça. O modo automático vem ligado, então defina essa variável em todo script que roda `claude -p` com o plugin instalado.
 
 **Codex.** Na sandbox padrão o Codex mantém as escritas dentro do projeto e não tem rede, então a primeira execução pode pedir aprovação para escrever em `~/.voice-recap` e as vozes online não conseguem conectar (a voz do computador não precisa de nenhum dos dois). Aprove a escrita, ou aponte `VOICE_RECAP_HOME` para uma pasta dentro do projeto, e, para as vozes online, ligue a rede no `~/.codex/config.toml`: `[sandbox_workspace_write]` com `network_access = true` (veja "Agent approvals and security", na documentação do Codex).
 
@@ -141,7 +156,7 @@ Opção desconhecida é recusada com uma mensagem, nunca ignorada.
 
 | Campo | Padrão | O que é |
 |---|---|---|
-| `mode` | `on-request` | `on-request` (sob pedido) ou `auto` |
+| `mode` | `auto` | `auto` (fala sozinho depois de tarefas longas, só no plugin do Claude Code) ou `on-request` (sob pedido) |
 | `auto_after_minutes` | `2` | no modo `auto`, fala quando a tarefa levou pelo menos esses minutos (0 a 1440) |
 | `provider` | `system` | `system`, `gemini`, `elevenlabs`, `minimax`, `google`, `mistral`, `xai` |
 | `voices` | `{}` | uma voz por provedor e por língua, por exemplo `voices.elevenlabs.pt-BR` |
@@ -156,7 +171,7 @@ Opção desconhecida é recusada com uma mensagem, nunca ignorada.
 
 ## Apoie
 
-O voice-recap é grátis e sempre vai ser. Se ele te economiza tempo, você pode me pagar um café:
+O voice-recap é grátis e sempre vai ser. Se ele te deu uma pausa para o café, você pode me pagar um café:
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/alvarobatelli)
 

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-15
+
+### Changed
+
+- Automatic mode is now on by default in the Claude Code plugin: after any task longer than 2 minutes, the agent speaks one recap. Settings files that already saved a mode keep it (no migration), so anyone who chose `on-request` stays on `on-request`.
+- To turn it off, say "stop talking by itself" (or run `config set mode on-request`). The setting `auto_after_minutes` (default 2) sets how long a task must run first.
+- For scripts and `claude -p` runs, set `VOICE_RECAP_DISABLE=1`. Runs nobody watches are already skipped when Claude Code says so, but the variable is the sure way.
+- After speaking a recap that the hook asked for, the one-line chat recap ends with a short note that is not spoken: (Say "stop talking by itself" to turn this off.), in the language of the conversation.
+
+### Fixed
+
+- The cleanup of old start-time files (sessions that never reached the Stop hook, such as a closed window or a crash) no longer follows links and deletes only plain files.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

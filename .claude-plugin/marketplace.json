@@ -1,12 +1,12 @@
 {
   "name": "voice-recap",
-  "description": "Spoken recaps of what your coding agent just did.",
+  "description": "Your coding agent tells you out loud when the job is done.",
   "owner": { "name": "alvarobatelli" },
   "plugins": [
     {
       "name": "voice-recap",
       "source": "./",
-      "description": "Speaks a short recap of what the agent just did, on request or automatically after long tasks."
+      "description": "Speaks a short recap when your coding agent finishes a long task, so you can step away. Also any time you ask."
     }
   ]
 }

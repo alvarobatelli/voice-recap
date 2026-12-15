@@ -1,7 +1,7 @@
 {
   "name": "voice-recap",
-  "version": "0.2.0",
-  "description": "Speaks a short recap of what a coding agent just did, with the system voice or an online voice of your choice.",
+  "version": "0.3.0",
+  "description": "Speaks a short recap when your coding agent finishes a long task, with the system voice or an online voice of your choice.",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=18" },

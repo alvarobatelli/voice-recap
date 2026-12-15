@@ -4,9 +4,25 @@
 
 [Português (Brasil)](README.pt-BR.md)
 
-Your coding agent tells you out loud what it just did: whether it worked, what changed and what comes next. You can step away from a long task and know, when you come back, whether it needs you.
+**Your coding agent tells you out loud when the job is done. Go grab a coffee.**
+
+Long tasks keep you glued to the screen. You check the terminal every few minutes, or you walk away and come back to find it stopped long ago, waiting for you.
+
+With voice-recap you hear it from across the room: whether it worked, what changed and what comes next.
 
 > "Done. The login bug is fixed and the tests pass. I did not touch the signup page. Next step: review the change and merge it."
+
+## How it works
+
+1. **Install it** in Claude Code (two lines, right below).
+2. **Give your agent a long task** and walk away.
+3. **Listen.** When a task takes longer than 2 minutes, your agent speaks a short recap the moment it finishes. Short tasks stay quiet.
+
+Prefer it quiet unless you ask? Say "stop talking by itself". Want it back? Say "turn on automatic".
+
+It uses your computer's own voice: free, no account, nothing to set up. Nicer voices are optional.
+
+In Codex, Gemini CLI and other agents it speaks when you ask ("read me the summary"). Speaking by itself after long tasks needs the Claude Code plugin.
 
 ## Install
 
@@ -27,19 +43,16 @@ You just talk to your agent. Say things like:
 
 | You say | What happens |
 |---|---|
-| "Read me the summary." / "Give me a voice recap." | It speaks a short recap of what it did. It starts with the result. |
+| "Stop talking by itself." | Turns the automatic recap off. From then on it speaks only when you ask. |
+| "Turn on automatic." | Turns it back on. |
+| "Only after tasks longer than 10 minutes." | Changes the time (2 minutes out of the box). |
+| "Read me the summary." / "Give me a voice recap." | It speaks a short recap of what it did, any time. It starts with the result. |
 | "Give me a voice recap of yesterday." / "Read me last week's summary." | It speaks a recap of that period (see "Recap of yesterday or last week" below). |
 | "I want the MiniMax voice." | It guides you through adding your key (steps below), then uses that voice. |
 | "Which voices are there in Portuguese?" | It lists a few and you pick one. |
 | "Talk a bit faster." | Changes the speed. |
-| "Read the recap by itself after tasks longer than 5 minutes." / "Turn on automatic." | Turns on the automatic mode (see below). |
-| "Stop talking by itself." | Turns the automatic mode off. |
 | "Stop." | Silences the audio that is playing. |
 | "Back to the normal voice." | Goes back to the voice of your computer. |
-
-Finishing a task never triggers audio on its own. It speaks only when you ask, or when you turn on the automatic mode.
-
-Out of the box it uses the voice of your own computer: free, no account, nothing to set up.
 
 ## Recap of yesterday or last week (experimental)
 
@@ -73,9 +86,11 @@ Where to get a key:
 
 If a service fails (no credit, no internet, a wrong key), voice-recap speaks with the voice of your computer instead and tells you why.
 
-## Automatic mode (Claude Code only)
+## Automatic recap (Claude Code only)
 
-Say "read the recap by itself after tasks longer than 5 minutes". When a task takes longer than the time you chose, your agent speaks one recap when it finishes. Short tasks are left alone. It needs the Claude Code plugin install above.
+It is on from the start. When a task takes longer than 2 minutes, your agent speaks one recap as soon as it finishes; shorter tasks are left alone. Change the time by saying "only after tasks longer than 10 minutes", or turn it off with "stop talking by itself". It needs the Claude Code plugin install above, and it stays quiet in runs nobody is watching (see "For technical people").
+
+If you use a paid voice, each automatic recap is charged like any other recap. Upgrading from an earlier version and you once changed a setting? Your saved choice stays: say "turn on automatic" to get the automatic recap.
 
 ## Which voices are there
 
@@ -115,7 +130,7 @@ Then start a new Claude Code session (or run `/reload-plugins` in an open one).
 
 **Keys as environment variables.** Instead of the `keys.env` file you can set `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (or `GOOGLE_APPLICATION_CREDENTIALS`, the path of a service account JSON file), `MISTRAL_API_KEY` or `XAI_API_KEY`. The key file wins: a variable is used only when `keys.env` has no value for that service (for Google, no value for either of its two names). `config show` says where each key comes from: "configured (key file)" or "configured (environment)". The file lives in `~/.voice-recap/keys.env` (on Mac and Linux voice-recap keeps the folder private, mode 700, and the file at mode 600). You can paste the key right after the `=` or alone on the line below an empty `NAME=`; a ` # note` after the key on the same line is ignored.
 
-**Automatic mode and non-interactive runs.** The `Stop` hook would also ask for a recap in `claude -p` and other runs where nobody is watching. voice-recap skips those: it does nothing when Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` (observed on Claude Code 2.1.337; this variable is not in the official docs, and `stdin.isTTY` cannot tell the cases apart, because it is not a terminal in any hook). The sure way for scripts: set `VOICE_RECAP_DISABLE=1` and both hooks exit silently, whatever Claude Code does. If you run `claude -p` in a script with automatic mode on, set it.
+**Automatic mode and non-interactive runs.** The `Stop` hook would also ask for a recap in `claude -p` and other runs where nobody is watching. voice-recap skips those: it does nothing when Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` (observed on Claude Code 2.1.337; this variable is not in the official docs, and `stdin.isTTY` cannot tell the cases apart, because it is not a terminal in any hook). The sure way for scripts: set `VOICE_RECAP_DISABLE=1` and both hooks exit silently, whatever Claude Code does. The automatic mode is on by default, so set it in any script that runs `claude -p` with the plugin installed.
 
 **Codex.** In its default sandbox Codex keeps writes inside the project and has no network, so the first run may ask for approval to write `~/.voice-recap` and online voices cannot connect (the computer voice needs neither). Approve the write, or point `VOICE_RECAP_HOME` to a folder inside the project, and for online voices turn the network on in `~/.codex/config.toml`: `[sandbox_workspace_write]` with `network_access = true` (see Codex "Agent approvals and security").
 
@@ -141,7 +156,7 @@ Unknown options are refused with a message, never ignored.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `mode` | `on-request` | `on-request` or `auto` |
+| `mode` | `auto` | `auto` (speaks by itself after long tasks, Claude Code plugin only) or `on-request` |
 | `auto_after_minutes` | `2` | in `auto` mode, speak when a task took at least this many minutes (0 to 1440) |
 | `provider` | `system` | `system`, `gemini`, `elevenlabs`, `minimax`, `google`, `mistral`, `xai` |
 | `voices` | `{}` | one voice per provider and language, for example `voices.elevenlabs.pt-BR` |
@@ -156,7 +171,7 @@ Unknown options are refused with a message, never ignored.
 
 ## Support
 
-voice-recap is free and always will be. If it saves you time, you can buy me a coffee:
+voice-recap is free and always will be. If it gave you a coffee break, you can buy me a coffee:
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/alvarobatelli)
 
