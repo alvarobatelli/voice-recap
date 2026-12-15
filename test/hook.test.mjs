@@ -4,9 +4,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decideStop } from "../skills/voice-recap/scripts/lib/hook.mjs";
+import { decideStop, handleHook } from "../skills/voice-recap/scripts/lib/hook.mjs";
 import { t } from "../skills/voice-recap/scripts/lib/i18n.mjs";
-import { tmpHome, cleanup, cleanEnv } from "./helpers.mjs";
+import { tmpHome, cleanup, cleanEnv, withEnv } from "./helpers.mjs";
 
 const SCRIPTS = new URL("../skills/voice-recap/scripts/", import.meta.url);
 const HOOK = fileURLToPath(new URL("hook.mjs", SCRIPTS));
@@ -296,4 +296,38 @@ test("an attended session (CLAUDE_CODE_SESSION_ATTENDED=1) and VOICE_RECAP_DISAB
   runHook(h, "prompt", prompt(), HOOK, env);
   assert.ok(runHook(h, "stop", stop(), HOOK, env).stdout.includes("block"));
   cleanup(h);
+});
+
+test("decideStop: a speech after the request started means no recap is asked for", () => {
+  const started = { ...base, startedAt: 0, now: 3 * MIN };
+  assert.equal(decideStop({ ...started, spokeAt: 1 * MIN }).block, false);
+  assert.equal(decideStop({ ...started, spokeAt: 0 }).block, false, "at the very start counts");
+  assert.equal(decideStop({ ...started, spokeAt: -1 }).block, true, "before the start does not");
+  assert.equal(decideStop({ ...started, spokeAt: null }).block, true);
+  assert.equal(decideStop({ ...started, spokeAt: NaN }).block, true);
+});
+
+// In-process, with injected times: the home folder comes from VOICE_RECAP_HOME.
+function stopAfterLongTask(spoke) {
+  const h = tmpHome("hook");
+  try {
+    return withEnv({ VOICE_RECAP_HOME: h }, () => {
+      setConfig(h, auto(2));
+      const t0 = 1_800_000_000_000;
+      assert.equal(handleHook("prompt", JSON.stringify(prompt()), t0, {}), "");
+      if (spoke !== undefined) writeFileSync(join(h, "spoke.json"), typeof spoke === "string" ? spoke : JSON.stringify({ at: t0 + spoke }));
+      return handleHook("stop", JSON.stringify(stop()), t0 + 3 * MIN, {});
+    });
+  } finally { cleanup(h); }
+}
+
+test("stop hook stays quiet when something spoke after the request started (a long TOL speech)", () => {
+  assert.equal(stopAfterLongTask(60000), "");
+});
+
+test("stop hook still blocks when the last speech was before the request, or there is none, or the file is unreadable", () => {
+  assert.equal(JSON.parse(stopAfterLongTask(-60000)).decision, "block");
+  assert.equal(JSON.parse(stopAfterLongTask(undefined)).decision, "block");
+  assert.equal(JSON.parse(stopAfterLongTask("not json {")).decision, "block");
+  assert.equal(JSON.parse(stopAfterLongTask(JSON.stringify({ at: "yesterday" }))).decision, "block");
 });

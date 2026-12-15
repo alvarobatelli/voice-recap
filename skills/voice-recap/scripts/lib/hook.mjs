@@ -5,7 +5,7 @@
 // break the session. Contract: docs/hooks-contract.md.
 import { existsSync, mkdirSync, readFileSync, lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { home, loadConfig } from "./config.mjs";
+import { home, loadConfig, spokeFile } from "./config.mjs";
 import { t } from "./i18n.mjs";
 
 const STALE_MS = 24 * 3600 * 1000;
@@ -17,9 +17,12 @@ const startFile = (id) => join(sessionsDir(), `${id}.json`);
 const markerFile = (id) => join(sessionsDir(), `${id}.marker`);
 
 // Pure. Block only in auto mode, once per request, after the configured number of minutes.
-export function decideStop({ cfg, retry, startedAt, marker, now, lang }) {
+// Never block when something already spoke since the request began (spokeAt, from spoke.json):
+// asking for a recap then would cut a long speech that is still playing.
+export function decideStop({ cfg, retry, startedAt, marker, now, lang, spokeAt }) {
   if (cfg.mode !== "auto" || retry || marker) return { block: false };
   if (!Number.isFinite(startedAt)) return { block: false };
+  if (Number.isFinite(spokeAt) && spokeAt >= startedAt) return { block: false };
   const elapsed = now - startedAt;
   if (elapsed < cfg.auto_after_minutes * MINUTE) return { block: false };
   const minutes = Math.max(1, Math.round(elapsed / MINUTE));
@@ -39,6 +42,14 @@ function readStart(id) {
   try {
     const started = JSON.parse(readFileSync(startFile(id), "utf8")).started;
     return Number.isFinite(started) ? started : null;
+  } catch { return null; }
+}
+
+// When audio last really started, from spoke.json. Missing or unreadable means: no speech.
+function readSpoke() {
+  try {
+    const at = JSON.parse(readFileSync(spokeFile(), "utf8")).at;
+    return Number.isFinite(at) ? at : null;
   } catch { return null; }
 }
 
@@ -72,7 +83,7 @@ function onStop(ev, now) {
   const cfg = loadConfig();
   const lang = cfg.language !== "auto" ? cfg.language : "en";
   const marker = existsSync(markerFile(ev.id));
-  const d = decideStop({ cfg, retry: ev.retry, startedAt: readStart(ev.id), marker, now, lang });
+  const d = decideStop({ cfg, retry: ev.retry, startedAt: readStart(ev.id), marker, now, lang, spokeAt: readSpoke() });
   if (!d.block) { removeState(ev.id); return ""; }
   writeFileSync(markerFile(ev.id), "");
   return JSON.stringify({ decision: "block", reason: d.reason }) + "\n";

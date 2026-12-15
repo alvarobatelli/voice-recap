@@ -133,3 +133,7 @@ The `Stop` hook fires in `claude -p` too, and a "block" there makes the run cont
 - The environment of the hook has `CLAUDE_CODE_SESSION_ATTENDED=0` in `claude -p`. The value `1` was seen only in the environment of an interactive session's own shell, not in a hook of an interactive session, and the variable is not in the official docs. `CLAUDE_CODE_ENTRYPOINT=sdk-cli` was not used: the desktop app and editor extensions can also run through the SDK while someone is watching.
 
 Decision: both hooks do nothing when `CLAUDE_CODE_SESSION_ATTENDED` is `0`, and also when `VOICE_RECAP_DISABLE=1`, which is the documented, guaranteed way for scripts that run `claude -p` (the variable above is only observed behavior of one version).
+
+## When something already spoke
+
+`speak` writes `spoke.json` (`{"at": <ms>}`) in the settings folder each time audio really started. The `stop` hook does not ask for a recap if `spoke.json` says something spoke after the request began, so a long speech that is still playing is never cut.
