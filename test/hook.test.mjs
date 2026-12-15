@@ -321,7 +321,7 @@ function stopAfterLongTask(spoke) {
   } finally { cleanup(h); }
 }
 
-test("stop hook stays quiet when something spoke after the request started (a long TOL speech)", () => {
+test("stop hook stays quiet when something spoke after the request started (a long speech)", () => {
   assert.equal(stopAfterLongTask(60000), "");
 });
 
