@@ -7,7 +7,7 @@ const CMD = "node voice-recap.mjs";
 export const MESSAGES = {
   en: {
     empty_text: "There is nothing to say yet. Ask your agent to write a short recap first.",
-    too_long: "That recap is too long to read aloud. Ask your agent to make it shorter (under {max} characters, about 80 words).",
+    too_long: "That text is too long to read aloud. Ask your agent to make it shorter (under {max} characters).",
     no_key: `I could not use {provider} because there is no key for it yet. Tell your agent: "set up my {provider} key".`,
     auth: `{provider} did not accept your key. Tell your agent: "replace my {provider} key".`,
     quota: `{provider} has no credit or free allowance left. Tell your agent: "go back to the normal voice", or add credit at {provider}.`,
@@ -59,7 +59,7 @@ export const MESSAGES = {
   },
   pt: {
     empty_text: "Ainda não há nada para falar. Peça ao seu agente para escrever um resumo curto primeiro.",
-    too_long: "Esse resumo é longo demais para ler em voz alta. Peça ao seu agente para encurtar (menos de {max} caracteres, cerca de 80 palavras).",
+    too_long: "Esse texto é longo demais para ler em voz alta. Peça ao seu agente para encurtar (menos de {max} caracteres).",
     no_key: `Não consegui usar o {provider} porque ainda não há uma chave dele. Diga ao seu agente: "configure minha chave do {provider}".`,
     auth: `O {provider} não aceitou a sua chave. Diga ao seu agente: "troque minha chave do {provider}".`,
     quota: `O {provider} está sem crédito ou sem franquia grátis. Diga ao seu agente: "volte para a voz normal", ou coloque crédito no {provider}.`,
