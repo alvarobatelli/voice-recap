@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: test-${{ github.ref }}
@@ -19,15 +20,25 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
         node: [18, 20, 22, 24]
-        # macOS hosted runners are scarce on free accounts: one Node version
-        # covers the macOS code paths (say, afplay, ps, chmod).
-        include:
-          - os: macos-latest
-            node: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
       # No arguments on purpose: "node --test test/" breaks on Node 22+.
+      - run: node --test
+
+  # macOS hosted runners are scarce on free accounts (the job waits for a
+  # machine and gets cancelled), so it runs only when started by hand:
+  # one Node version covers the macOS code paths (say, afplay, ps, chmod).
+  test-macos:
+    name: macos-latest / Node 22 (manual)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: node --test

@@ -167,7 +167,7 @@ Unknown options are refused with a message, never ignored.
 
 **Unconfirmed details.** The Gemini voice id and the ElevenLabs speed range (0.7 to 1.2 is an assumption) are not confirmed against a live key.
 
-**Tests and CI.** `node --test` (no packages to install, no network). GitHub Actions runs it on Windows and Linux with Node 18, 20, 22 and 24, and on macOS with Node 22. Node 18 prints a "fetch is experimental" warning on its own; voice-recap silences that one line.
+**Tests and CI.** `node --test` (no packages to install, no network). GitHub Actions runs it on Windows and Linux with Node 18, 20, 22 and 24 on every push and pull request. The macOS check (Node 22) runs only when started by hand. Node 18 prints a "fetch is experimental" warning on its own; voice-recap silences that one line.
 
 ## Support
 
