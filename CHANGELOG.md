@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.2.0]
+## [0.2.0] - 2026-12-15
 
 ### Added
 
@@ -15,7 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The Claude Code session format is internal to Claude Code and can change on any release; if it is not recognized, the digest says so and uses git only. Claude Code keeps history for 30 days.
 - A very long session file (hundreds of MB) takes a few seconds to read.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-15
 
 ### Added
 
