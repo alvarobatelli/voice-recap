@@ -52,7 +52,7 @@ Usa outro agente de código (Codex, Gemini CLI e outros)? Num terminal, rode `np
 | "Quais vozes em português existem?" | Ele lista algumas e você escolhe uma. |
 | "Fala um pouco mais rápido." | Muda a velocidade. |
 | "Para." | Cala o áudio que está tocando. |
-| "Fala de novo." | Toca de novo o último áudio, sem gastar outra síntese. |
+| "Fala o resumo de novo." | Toca de novo o último áudio, sem gastar outra síntese. |
 | "Volta para a voz normal." | Volta para a voz do seu computador. |
 
 ## Resumo de ontem ou da semana passada (experimental)

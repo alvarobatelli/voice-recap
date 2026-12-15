@@ -247,6 +247,19 @@ test("SKILL.md: period triggers keep the voice intent and plain questions do not
   assert.match(desc, /not a request for audio/i);
 });
 
+test("SKILL.md: the replay trigger is about the recap, never a bare 'say it again'", () => {
+  const text = readFileSync(fileURLToPath(new URL("../skills/voice-recap/SKILL.md", import.meta.url)), "utf8");
+  const desc = /^description: (.*)$/m.exec(text)[1];
+  assert.ok(desc.includes('"say the recap again"') && desc.includes('"fala o resumo de novo"'));
+  assert.ok(!/"say it again"|"fala de novo"/i.test(desc), "bare triggers are gone from the description");
+  assert.ok(text.includes('"say the recap again"'), "the settings table uses the same wording");
+  for (const f of ["README.md", "README.pt-BR.md"]) {
+    const r = readFileSync(fileURLToPath(new URL(`../${f}`, import.meta.url)), "utf8");
+    assert.ok(/"(Say the recap again|Fala o resumo de novo)\."/.test(r), f);
+    assert.ok(!/"(Say it again|Fala de novo)\."/.test(r), f);
+  }
+});
+
 function gitOk() {
   try { execFileSync("git", ["--version"], { stdio: "pipe" }); return true; } catch { return false; }
 }

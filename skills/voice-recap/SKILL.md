@@ -1,6 +1,6 @@
 ---
 name: voice-recap
-description: Use when the person asks for a spoken or audio recap of what was done ("voice recap", "read me the summary", "tell me out loud what you did", "resumo em áudio", "me fala o resumo", "resumo falado"), or a spoken recap of a past period ("voice recap of yesterday", "read me last week's summary", "me fala o resumo de ontem", "resumo falado da semana"), when a voice-recap hook message tells you to speak a recap ("This task took N min. Use the voice-recap skill now"), or when the person wants to change how voice-recap sounds or when it speaks (voice, speaking service such as MiniMax or Google, speed, key, "talk by itself after long tasks"), or asks to hear the last recap again ("say it again", "fala de novo"). Finishing a task is not a request for audio: never use this skill on your own. A plain text question about the past ("what did we do yesterday?", "o que fizemos ontem?") is not a request for audio: answer it in text.
+description: Use when the person asks for a spoken or audio recap of what was done ("voice recap", "read me the summary", "tell me out loud what you did", "resumo em áudio", "me fala o resumo", "resumo falado"), or a spoken recap of a past period ("voice recap of yesterday", "read me last week's summary", "me fala o resumo de ontem", "resumo falado da semana"), when a voice-recap hook message tells you to speak a recap ("This task took N min. Use the voice-recap skill now"), or when the person wants to change how voice-recap sounds or when it speaks (voice, speaking service such as MiniMax or Google, speed, key, "talk by itself after long tasks"), or asks to hear the last recap again ("say the recap again", "fala o resumo de novo"). Finishing a task is not a request for audio: never use this skill on your own. A plain text question about the past ("what did we do yesterday?", "o que fizemos ontem?") is not a request for audio: answer it in text.
 allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/scripts/voice-recap.mjs" *)
 ---
 
@@ -78,7 +78,7 @@ Voice services: `system` (the voice of the computer, default, no key), `minimax`
 | "read the recap by itself after long tasks" | It is on by default after 2 minutes. Run `<cmd> config set mode auto` (in case it was turned off), then `<cmd> config set auto_after_minutes 5` (the number they said). Works only when voice-recap is installed as a Claude Code plugin. Say it speaks only after tasks longer than that, and never in runs nobody is watching (`claude -p`). |
 | "stop talking by itself" | `<cmd> config set mode on-request` |
 | "be quiet" / "stop" | `<cmd> stop` |
-| "say it again" / "repeat that" | `<cmd> repeat` (plays the last audio again, with no new synthesis) |
+| "say the recap again" / "repeat the recap" | `<cmd> repeat` (plays the last audio again, with no new synthesis) |
 | "always speak Portuguese" | `<cmd> config set language pt-BR` (back to following the conversation: `config set language auto`) |
 | "my key stopped working" | Follow "Add a key" again, then `<cmd> test`. |
 | "back to the normal voice" | `<cmd> config set provider system` |
