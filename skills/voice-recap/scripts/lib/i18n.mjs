@@ -38,7 +38,7 @@ export const MESSAGES = {
     nothing_to_repeat: "There is nothing to play again yet.",
     voice_auto_picked: `No voice chosen for {lang} yet, so I used {voice}. To pick another one, tell your agent: "change the voice".`,
     voice_lang_missing: "{provider} has no voice for {lang}, so it used its standard voice and the pronunciation may sound off. On Windows, add a {lang} voice in Settings > Time & Language > Speech (Manage voices) and install PowerShell 7 (free, https://aka.ms/powershell), which can use those voices; on Linux ask your agent to install an espeak-ng voice.",
-    hook_reason: "This task took {minutes} min. Use the voice-recap skill now: write a spoken recap of at most 80 words, in the language of this conversation, and play it. Start with the outcome: it worked, it failed, or you stopped and need the person to decide something. Then say what you did and what comes next.",
+    hook_reason: "This task took {minutes} min. Use the voice-recap skill now: write a spoken recap of at most 80 words, in the language of this conversation, and play it with `speak --auto`. Start with the outcome: it worked, it failed, or you stopped and need the person to decide something. Then say what you did and what comes next.",
     usage: `Usage: ${CMD} <speak|voices|config|key|test|stop|repeat|history> [options]. Try: ${CMD} config show`,
     voices_more: "... and {count} more. Ask for one language to see fewer.",
     voices_none: "No voices found for {lang}.",
@@ -91,7 +91,7 @@ export const MESSAGES = {
     voice_auto_picked: `Ainda não há voz escolhida para {lang}, então usei {voice}. Para escolher outra, diga ao seu agente: "troque a voz".`,
     voice_lang_missing: "O {provider} não tem voz para {lang}, então usou a voz padrão e a pronúncia pode sair estranha. No Windows, adicione uma voz {lang} em Configurações > Hora e idioma > Fala (Gerenciar vozes) e instale o PowerShell 7 (grátis, https://aka.ms/powershell), que consegue usar essas vozes; no Linux peça ao seu agente para instalar uma voz do espeak-ng.",
     // The hook speaks to the agent, which reads English.
-    hook_reason: "This task took {minutes} min. Use the voice-recap skill now: write a spoken recap of at most 80 words, in the language of this conversation, and play it. Start with the outcome: it worked, it failed, or you stopped and need the person to decide something. Then say what you did and what comes next.",
+    hook_reason: "This task took {minutes} min. Use the voice-recap skill now: write a spoken recap of at most 80 words, in the language of this conversation, and play it with `speak --auto`. Start with the outcome: it worked, it failed, or you stopped and need the person to decide something. Then say what you did and what comes next.",
     usage: `Uso: ${CMD} <speak|voices|config|key|test|stop|repeat|history> [opções]. Tente: ${CMD} config show`,
     voices_more: "... e mais {count}. Peça uma língua só para ver menos.",
     voices_none: "Nenhuma voz encontrada para {lang}.",

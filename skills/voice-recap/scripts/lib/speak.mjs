@@ -116,7 +116,7 @@ async function synthSystem(providers, lang, ctx, notes) {
   }
 }
 
-export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = Date.now(), providers = PROVIDERS, play = realPlay, timeoutMs = TIMEOUT_MS, store = "recaps" }) {
+export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = Date.now(), providers = PROVIDERS, play = realPlay, timeoutMs = TIMEOUT_MS, store = "recaps", markSpoke = true }) {
   const body = String(text ?? "").trim();
   const msgLang = cfg.language && cfg.language !== "auto" ? cfg.language : (lang ?? "en");
   if (!body) throw new SpeakError("empty_text");
@@ -160,7 +160,9 @@ export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = D
     played = false;
     notes.push(t(msgLang, "no_player", { file }));
   }
-  if (played) writeFileSync(spokeFile(), JSON.stringify({ at: now }));
+  // markSpoke is false for the recap the hook asked for (--auto): it must not tell the other
+  // sessions "something spoke", or their own automatic recap would stay quiet.
+  if (played && markSpoke) writeFileSync(spokeFile(), JSON.stringify({ at: now }));
   return { provider: providerId, voice: result.voice ?? "default", chars: body.length, parts: ctx.parts.length, file, fellBack, played, notes };
 }
 

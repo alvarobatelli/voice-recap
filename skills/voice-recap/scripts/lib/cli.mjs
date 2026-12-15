@@ -19,13 +19,17 @@ const OPTIONS = {
   history: ["from", "to", "cwd", "lang"],
 };
 
+// Switches take no value: --auto marks the recap the hook asked for (it does not write spoke.json).
+const SWITCHES = { speak: ["auto"] };
+
 function parseFlags(command, args) {
-  const allowed = OPTIONS[command] ?? [], flags = {}, rest = [];
+  const allowed = [...(OPTIONS[command] ?? []), ...(SWITCHES[command] ?? [])], flags = {}, rest = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith("--")) { rest.push(a); continue; }
     const name = a.slice(2);
     if (!allowed.includes(name)) throw new ConfigError(`unknown option ${a} for "${command}"` + (allowed.length ? ` (allowed: ${allowed.map((n) => "--" + n).join(", ")})` : ""), "bad_option");
+    if (SWITCHES[command]?.includes(name)) { flags[name] = true; continue; }
     const value = args[++i];
     if (value === undefined || value.startsWith("--")) throw new ConfigError(`option ${a} needs a value`, "bad_option");
     flags[name] = value;
@@ -64,7 +68,7 @@ function report(lang, r) {
 
 async function cmdSpeak(cfg, flags, rt) {
   const text = await readStdin();
-  const r = await speak({ text, lang: flags.lang, cfg: withOverrides(cfg, flags), providers: rt.providers, play: rt.play });
+  const r = await speak({ text, lang: flags.lang, cfg: withOverrides(cfg, flags), providers: rt.providers, play: rt.play, markSpoke: !flags.auto });
   report(cfg.language !== "auto" ? cfg.language : flags.lang, r);
 }
 

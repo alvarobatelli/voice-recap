@@ -14,7 +14,7 @@ You write a short recap of what you did. A small script (`voice-recap.mjs`, plai
 
 - The person asks for a spoken or audio recap: do it.
 - The person asks for a spoken recap of a period ("voice recap of yesterday", "resumo falado da semana"): see "Recap of a period". A question in text ("what did we do yesterday?") gets a text answer, not audio.
-- A hook message says "This task took N min. Use the voice-recap skill now": do it once, then stop. Never speak twice for the same task. After speaking a recap that a hook asked for, end the one-line chat recap with a short note that is not spoken, in the language of the conversation: `(Say "stop talking by itself" to turn this off.)`
+- A hook message says "This task took N min. Use the voice-recap skill now": do it once, then stop. Never speak twice for the same task. Speak this recap with `<cmd> speak --auto --lang <code>` (the `--auto` option keeps this recap from silencing the automatic recap of other sessions). After speaking a recap that a hook asked for, end the one-line chat recap with a short note that is not spoken, in the language of the conversation: `(Say "stop talking by itself" to turn this off.)`
 - The person wants to change the voice, the service, the speed, the language or the automatic mode: see "Change settings".
 - Anything else (finishing a task, "thanks", a short answer): do not speak.
 

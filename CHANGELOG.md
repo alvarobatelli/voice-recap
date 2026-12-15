@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - The automatic recap no longer cuts a speech that played during the request.
+- The recap that a hook asks for is spoken with `speak --auto`, which does not mark "something spoke". Before, it could silence the automatic recap of another session running at the same time.
 
 ## [0.3.0] - 2026-12-15
 

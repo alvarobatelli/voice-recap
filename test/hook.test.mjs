@@ -63,6 +63,14 @@ test("decideStop: the reason asks for the result first, in under 80 words", () =
   assert.match(r.reason, /failed/);
 });
 
+test("the hook reason tells the agent to speak with --auto, in en and pt", () => {
+  for (const lang of ["en", "pt", "pt-BR"]) {
+    assert.match(t(lang, "hook_reason", { minutes: 3 }), /speak --auto/, lang);
+  }
+  const r = decideStop({ ...base, startedAt: 0, now: 3 * MIN, lang: "pt-BR" });
+  assert.match(r.reason, /speak --auto/);
+});
+
 test("hook prompt writes the start time only in auto mode", () => {
   const h = tmpHome("hook");
   setConfig(h, onRequest());

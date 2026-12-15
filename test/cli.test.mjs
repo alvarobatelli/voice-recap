@@ -60,6 +60,29 @@ test("speak with the fake provider: one result line, a WAV is saved, nothing is 
   cleanup(h);
 });
 
+test("speak --auto is accepted, plays, and writes no spoke.json; plain speak writes it", () => {
+  const h = tmpHome();
+  const a = run(h, ["speak", "--auto", "--lang", "en"], { input: "Done." });
+  assert.equal(a.status, 0, a.stderr);
+  assert.match(a.stdout, /Spoke 5 characters/);
+  assert.equal(readdirSync(join(h, "recaps")).filter((f) => f.endsWith(".wav")).length, 1);
+  assert.equal(existsSync(join(h, "spoke.json")), false);
+  const b = run(h, ["speak", "--lang", "en"], { input: "Done." });
+  assert.equal(b.status, 0, b.stderr);
+  assert.equal(existsSync(join(h, "spoke.json")), true);
+  cleanup(h);
+});
+
+test("--auto is only for speak, and takes no value", () => {
+  const h = tmpHome();
+  const t1 = run(h, ["test", "--auto"]);
+  assert.equal(t1.status, 1);
+  assert.match(t1.stderr, /--auto/);
+  const s = run(h, ["speak", "--auto", "--lang", "en"], { input: "Done." });
+  assert.equal(s.status, 0, s.stderr);
+  cleanup(h);
+});
+
 test("speak with empty stdin fails with empty_text; unknown command prints usage", () => {
   const h = tmpHome();
   const r = run(h, ["speak"]);

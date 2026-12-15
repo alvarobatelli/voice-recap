@@ -136,4 +136,4 @@ Decision: both hooks do nothing when `CLAUDE_CODE_SESSION_ATTENDED` is `0`, and 
 
 ## When something already spoke
 
-`speak` writes `spoke.json` (`{"at": <ms>}`) in the settings folder each time audio really started. The `stop` hook does not ask for a recap if `spoke.json` says something spoke after the request began, so a long speech that is still playing is never cut.
+`speak` writes `spoke.json` (`{"at": <ms>}`) in the settings folder each time audio really started. The `stop` hook does not ask for a recap if `spoke.json` says something spoke after the request began, so a long speech that is still playing is never cut. The recap that the hook itself asks for is spoken with `speak --auto`, which plays the same way but does not write `spoke.json`: the owner may run several sessions at once, and one session's automatic recap must not silence the others.

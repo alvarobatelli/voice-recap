@@ -143,6 +143,26 @@ test("no player: no spoke.json, but last.json is still saved", async () => {
   });
 });
 
+test("markSpoke: false plays the recap but leaves spoke.json alone", async () => {
+  await inHome(async () => {
+    const plays = [];
+    const r = await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem() }, play: async (f) => { plays.push(f); return { pid: 1 }; }, markSpoke: false });
+    assert.equal(r.played, true);
+    assert.deepEqual(plays, [r.file]);
+    assert.equal(existsSync(spokeFile()), false);
+    assert.equal(JSON.parse(readFileSync(lastFile(), "utf8")).file, r.file, "repeat still works");
+  });
+});
+
+test("markSpoke: false does not touch an existing spoke.json", async () => {
+  await inHome(async () => {
+    mkdirSync(join(spokeFile(), ".."), { recursive: true });
+    writeFileSync(spokeFile(), JSON.stringify({ at: 5 }));
+    await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem() }, play, now: 9_000, markSpoke: false });
+    assert.deepEqual(JSON.parse(readFileSync(spokeFile(), "utf8")), { at: 5 });
+  });
+});
+
 test("parts that cannot be joined: the computer voice raises join_failed", async () => {
   await inHome(async () => {
     let n = 0;
