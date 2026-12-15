@@ -150,7 +150,13 @@ Opção desconhecida é recusada com uma mensagem, nunca ignorada.
 
 **Detalhes não confirmados.** O id de voz do Gemini e a faixa de velocidade da ElevenLabs (0,7 a 1,2 é suposição) não foram conferidos com uma chave real.
 
-**Testes e CI.** `node --test` (nada para instalar, sem rede). O GitHub Actions roda no Windows, macOS e Linux com Node 18, 20, 22 e 24. O Node 18 imprime sozinho um aviso de que o "fetch é experimental"; o voice-recap silencia só essa linha.
+**Testes e CI.** `node --test` (nada para instalar, sem rede). O GitHub Actions roda no Windows e no Linux com Node 18, 20, 22 e 24, e no macOS com Node 22. O Node 18 imprime sozinho um aviso de que o "fetch é experimental"; o voice-recap silencia só essa linha.
+
+## Apoie
+
+O voice-recap é grátis e sempre vai ser. Se ele te economiza tempo, você pode me pagar um café:
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/alvarobatelli)
 
 ## Licença
 

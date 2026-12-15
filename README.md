@@ -150,7 +150,13 @@ Unknown options are refused with a message, never ignored.
 
 **Unconfirmed details.** The Gemini voice id and the ElevenLabs speed range (0.7 to 1.2 is an assumption) are not confirmed against a live key.
 
-**Tests and CI.** `node --test` (no packages to install, no network). GitHub Actions runs it on Windows, macOS and Linux with Node 18, 20, 22 and 24. Node 18 prints a "fetch is experimental" warning on its own; voice-recap silences that one line.
+**Tests and CI.** `node --test` (no packages to install, no network). GitHub Actions runs it on Windows and Linux with Node 18, 20, 22 and 24, and on macOS with Node 22. Node 18 prints a "fetch is experimental" warning on its own; voice-recap silences that one line.
+
+## Support
+
+voice-recap is free and always will be. If it saves you time, you can buy me a coffee:
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/alvarobatelli)
 
 ## License
 
