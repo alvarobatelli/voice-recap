@@ -16,7 +16,8 @@ export class NoPlayerError extends Error {
   constructor() { super("no audio player found"); this.name = "NoPlayerError"; this.msgKey = "no_player"; }
 }
 
-const MAX_AGE_MS = 10 * 60 * 1000;
+// A speech of 6,000 characters at half speed can run past 10 minutes.
+const MAX_AGE_MS = 20 * 60 * 1000;
 const RUNNER = fileURLToPath(new URL("./play-runner.mjs", import.meta.url));
 export const playingFile = () => join(home(), "playing.json");
 

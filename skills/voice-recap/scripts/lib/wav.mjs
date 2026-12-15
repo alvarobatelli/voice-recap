@@ -24,6 +24,54 @@ export function isWav(buf) {
     && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WAVE";
 }
 
+// Reads the `fmt ` and `data` chunks of a WAV. Other chunks (LIST, fact...) are skipped. A
+// declared size larger than the file (a WAV streamed to stdout) is cut to the bytes that exist.
+function readWav(buf) {
+  if (!isWav(buf)) return null;
+  let fmt = null;
+  let offset = 12;
+  while (offset + 8 <= buf.length) {
+    const id = buf.toString("ascii", offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    const len = Math.min(size, buf.length - start);
+    if (id === "fmt ") fmt = buf.subarray(start, start + len);
+    else if (id === "data") {
+      if (!fmt || fmt.length < 16) return null;
+      const align = Math.max(1, fmt.readUInt16LE(12));
+      return { fmt, data: buf.subarray(start, start + len - (len % align)) };
+    }
+    if (size > buf.length - start) return null; // a chunk that runs past the end, with no data before it
+    offset = start + size + (size & 1); // chunks are padded to an even size
+  }
+  return null;
+}
+
+const chunk = (id, body) => {
+  const head = Buffer.alloc(8);
+  head.write(id, 0, "ascii");
+  head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body, Buffer.alloc(body.length & 1)]);
+};
+
+// One WAV from several of the same format. A single buffer comes back as it is. Anything
+// unreadable, or a different format between parts, gives null.
+export function joinWavs(bufs) {
+  if (!Array.isArray(bufs) || bufs.length === 0) return null;
+  if (bufs.length === 1) return bufs[0];
+  const parsed = [];
+  for (const b of bufs) {
+    const w = readWav(b);
+    if (!w || !w.fmt.equals(parsed[0]?.fmt ?? w.fmt)) return null;
+    parsed.push(w);
+  }
+  const body = Buffer.concat([Buffer.from("WAVE", "ascii"), chunk("fmt ", parsed[0].fmt), chunk("data", Buffer.concat(parsed.map((w) => w.data)))]);
+  const head = Buffer.alloc(8);
+  head.write("RIFF", 0, "ascii");
+  head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body]);
+}
+
 export function fromHex(s) {
   const clean = String(s).trim();
   if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) throw new Error("invalid hex audio");

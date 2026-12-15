@@ -24,9 +24,21 @@ test("playerCommand darwin and linux", () => {
 
 const ours = () => ({ name: "node", startedAt: Date.now() });
 
-test("stop() ignores a playing.json older than 10 minutes and deletes it", () => {
+test("stop() still works 15 minutes into a long speech", () => {
   const h = tmpHome();
-  writeFileSync(join(h, "playing.json"), JSON.stringify({ pid: process.pid, started: Date.now() - 11 * 60000 }));
+  const started = Date.now() - 15 * 60000;
+  writeFileSync(join(h, "playing.json"), JSON.stringify({ pid: 4242, started }));
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    const killed = [];
+    assert.deepEqual(stop({ kill: (p) => { killed.push(p); return true; }, inspect: () => ({ name: "node", startedAt: started - 300 }) }), { stopped: true });
+    assert.deepEqual(killed, [4242]);
+  });
+  cleanup(h);
+});
+
+test("stop() ignores a playing.json older than 20 minutes and deletes it", () => {
+  const h = tmpHome();
+  writeFileSync(join(h, "playing.json"), JSON.stringify({ pid: process.pid, started: Date.now() - 21 * 60000 }));
   withEnv({ VOICE_RECAP_HOME: h }, () => {
     const killed = [];
     assert.deepEqual(stop({ kill: (p) => { killed.push(p); return true; }, inspect: ours }), { stopped: false });
