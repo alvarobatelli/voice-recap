@@ -1,6 +1,7 @@
 // "Is this pid still the process we started?" The system reuses pids, so before stopping
 // the audio we check that the process is a node program that began when we recorded it.
 import { spawnSync } from "node:child_process";
+import { readlinkSync } from "node:fs";
 
 const TOLERANCE_MS = 10000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -44,10 +45,18 @@ const defaultRun = (spec) => spawnSync(spec.cmd, spec.args, {
   env: { ...process.env, ...spec.env }, encoding: "utf8", windowsHide: true, timeout: 5000,
 });
 
-export function inspectProcess(pid, { platform = process.platform, run = defaultRun } = {}) {
+// Linux: the "comm" that ps prints is the name of the main THREAD, and Node 24 names it
+// "MainThread". The program itself is whatever /proc/<pid>/exe points to.
+const readExeLinux = (pid) => readlinkSync(`/proc/${pid}/exe`);
+
+export function inspectProcess(pid, { platform = process.platform, run = defaultRun, readExe = readExeLinux } = {}) {
   try {
     const r = run(inspectCommand(platform, pid));
-    return r.status === 0 ? parseProcessInfo(platform, r.stdout) : null;
+    const live = r.status === 0 ? parseProcessInfo(platform, r.stdout) : null;
+    if (live && platform === "linux") {
+      try { live.name = baseName(String(readExe(pid)).replace(/ \(deleted\)$/, "")); } catch { /* no /proc: keep what ps said */ }
+    }
+    return live;
   } catch { return null; }
 }
 

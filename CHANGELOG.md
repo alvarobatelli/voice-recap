@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Messages for a speech that stopped at a part, and for repeat during a speech.
 
+### Fixed
+
+- On Linux with Node 24, "stop" (and the check that a speech is still playing) did nothing: Node 24 names its main thread "MainThread" and `ps` reports that name, so the audio process was not recognised. The program name now comes from `/proc/<pid>/exe`.
+
 ## [0.5.0] - 2026-12-15
 
 ### Added

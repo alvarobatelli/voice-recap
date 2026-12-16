@@ -48,3 +48,27 @@ test("isSameProcess needs a node process that started about when we recorded it"
   assert.equal(isSameProcess(rec, { name: "chrome", startedAt: 100000 }), false, "not node");
   assert.equal(isSameProcess(rec, null), false);
 });
+
+test("a real node process is recognised on this computer (any Node version, any system)", async () => {
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", windowsHide: true });
+  const started = Date.now();
+  try {
+    await new Promise((r) => setTimeout(r, 200));
+    const live = inspectProcess(child.pid);
+    assert.ok(live, "the system could tell what this pid is");
+    assert.equal(isSameProcess({ pid: child.pid, started }, live), true, `seen as ${JSON.stringify(live)}`);
+  } finally { child.kill(); }
+});
+
+test("Linux: the program name is the executable, never the thread name Node 24 gives the main thread", () => {
+  const ps = "Wed Dec 16 01:14:33 2026 MainThread\n";
+  const live = inspectProcess(7, { platform: "linux", run: () => ({ status: 0, stdout: ps }), readExe: () => "/usr/local/bin/node" });
+  assert.equal(live.name, "node");
+  assert.equal(inspectProcess(7, { platform: "linux", run: () => ({ status: 0, stdout: ps }), readExe: () => "/usr/bin/node (deleted)" }).name, "node", "node upgraded while it ran");
+  assert.equal(inspectProcess(7, { platform: "linux", run: () => ({ status: 0, stdout: ps }), readExe: () => "/usr/bin/chrome" }).name, "chrome");
+  const noProc = () => { throw new Error("ENOENT"); };
+  assert.equal(inspectProcess(7, { platform: "linux", run: () => ({ status: 0, stdout: ps }), readExe: noProc }).name, "MainThread", "no /proc: what ps said");
+  const mac = inspectProcess(7, { platform: "darwin", run: () => ({ status: 0, stdout: " Tue Dec  5 03:04:05 2026 /usr/local/bin/node\n" }), readExe: () => assert.fail("macOS has no /proc") });
+  assert.equal(mac.name, "node");
+});
