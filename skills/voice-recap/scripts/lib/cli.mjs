@@ -3,7 +3,8 @@
 import "./quiet.mjs";
 import { PROVIDERS } from "../providers/index.mjs";
 import { NoSystemVoiceError, ProviderError } from "../providers/errors.mjs";
-import { ConfigError, KEY_URL, PROVIDER_IDS, getKey, loadConfig, saveConfig, setField, KEY_ENV } from "./config.mjs";
+import { detect } from "../providers/local-server.mjs";
+import { ConfigError, KEY_URL, LOCAL_PROVIDERS, OPTIONAL_KEY_ENV, PROVIDER_IDS, getKey, loadConfig, saveConfig, setField, KEY_ENV } from "./config.mjs";
 import { asProviderError, withTimeout } from "./deadline.mjs";
 import { openKeyFile } from "./editor.mjs";
 import { t } from "./i18n.mjs";
@@ -77,12 +78,15 @@ async function cmdVoices(cfg, flags, rt) {
   const mod = rt.providers[id];
   if (!mod) throw new ConfigError(`unknown provider "${id}". Choose one of: ${PROVIDER_IDS.join(", ")}`, "bad_option");
   const lang = flags.lang ?? (cfg.language !== "auto" ? cfg.language : "en");
+  const keyless = id === "system" || mod.needsKey === false; // a local voice needs no key
   const key = id === "system" ? null : getKey(id);
+  const cacheKey = mod.cacheKey?.(cfg.local);
   let list;
   try {
-    if (id !== "system" && !key) throw new ProviderError("no_key");
+    if (!keyless && !key) throw new ProviderError("no_key");
     list = await listVoicesCached(id, lang, () => withTimeout(TIMEOUT_MS, (signal) =>
-      mod.listVoices({ lang, key: key?.value, keyName: key?.name, fetch: globalThis.fetch, signal })));
+      mod.listVoices({ lang, key: key?.value, keyName: key?.name, fetch: rt.fetch ?? globalThis.fetch, signal, ...(mod.local ? { local: cfg.local } : {}) })),
+    Date.now(), cacheKey ? { cacheKey } : {});
   } catch (e) {
     if (e instanceof NoSystemVoiceError) throw e;
     throw asProviderError(e, key?.value, id);
@@ -95,6 +99,12 @@ async function cmdVoices(cfg, flags, rt) {
   if (sorted.length > 50) out(t(lang, "voices_more", { count: sorted.length - 50 }));
 }
 
+// Looks for a voice server on the usual address. Saves nothing.
+async function cmdDetectLocal(cfg, rt) {
+  const found = await detect({ fetch: rt.fetch ?? globalThis.fetch });
+  out(found ? t(cfg.language, "detect_found", { url: found.url, count: found.voices }) : t(cfg.language, "detect_none"));
+}
+
 function cmdConfig(cfg, rest) {
   if (rest[0] === "set") {
     if (rest.length < 3) throw new ConfigError("usage: config set <field> <value>", "bad_option");
@@ -105,6 +115,9 @@ function cmdConfig(cfg, rest) {
   if (cfg.broken) out(t(cfg.language, "config_broken"));
   for (const f of ["mode", "auto_after_minutes", "provider", "language", "speed", "style", "keep_audio"]) out(`${f}: ${cfg[f]}`);
   out(`voices: ${JSON.stringify(cfg.voices)}`);
+  out(`local.url: ${cfg.local.url}`);
+  out(`local.model: ${cfg.local.model}`);
+  out(`local.command: ${cfg.local.command ? "configured" : "not configured"}`); // never the command itself
   out("keys:");
   for (const p of Object.keys(KEY_ENV)) {
     const exp = PROVIDERS[p]?.experimental ? " (experimental)" : "";
@@ -112,6 +125,7 @@ function cmdConfig(cfg, rest) {
     const state = key ? `configured (${key.source === "file" ? "key file" : "environment"})` : "missing";
     out(`  ${p}: ${state}${exp}`);
   }
+  for (const [p, name] of Object.entries(OPTIONAL_KEY_ENV)) out(`  ${p}: optional (${name}) ${getKey(p) ? "configured" : "not set"}`);
   const using = (field) => PROVIDER_IDS.filter((p) => PROVIDERS[p]?.supports?.[field]).join(", ") || "none yet";
   out(`speed is used by: ${using("speed")}`);
   out(`style is used by: ${using("style")}`);
@@ -119,6 +133,7 @@ function cmdConfig(cfg, rest) {
 
 function cmdKey(cfg, flags, rest) {
   const provider = rest[0];
+  if (LOCAL_PROVIDERS.includes(provider)) return out(t(langOf(cfg, flags), "local_no_key"));
   if (!provider || !KEY_ENV[provider]) throw new ConfigError(`key needs a provider: ${Object.keys(KEY_ENV).join(", ")}`, "bad_option");
   const lang = langOf(cfg, flags);
   const r = openKeyFile(provider, { lang });
@@ -155,7 +170,7 @@ async function main(argv, rt) {
   switch (argv[0]) {
     case "speak": return cmdSpeak(cfg, flags, rt);
     case "voices": return cmdVoices(cfg, flags, rt);
-    case "config": return cmdConfig(cfg, rest);
+    case "config": return rest[0] === "detect-local" ? cmdDetectLocal(cfg, rt) : cmdConfig(cfg, rest);
     case "key": return cmdKey(cfg, flags, rest);
     case "test": return cmdTest(cfg, flags, rt);
     case "history": return cmdHistory(cfg, flags);

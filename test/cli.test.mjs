@@ -4,8 +4,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { run as runCli } from "../skills/voice-recap/scripts/lib/cli.mjs";
 import { t } from "../skills/voice-recap/scripts/lib/i18n.mjs";
-import { tmpHome, cleanup, cleanEnv } from "./helpers.mjs";
+import { PROVIDERS } from "../skills/voice-recap/scripts/providers/index.mjs";
+import { fakeFetch, json, status } from "./fake-fetch.mjs";
+import { tmpHome, cleanup, cleanEnv, withEnv, NO_KEYS } from "./helpers.mjs";
 
 const CLI = fileURLToPath(new URL("./cli-entry.mjs", import.meta.url));
 
@@ -222,5 +225,126 @@ test("repeat without a sound player says where the recording is", () => {
   assert.ok(r.stdout.includes(".wav"), r.stdout);
   assert.ok(r.stdout.includes("sound"));
   assert.ok(!r.stdout.includes(t("en", "repeated")));
+  cleanup(h);
+});
+
+// ---- local voices ----
+
+const NO_LOCAL_KEY = { LOCAL_TTS_API_KEY: "" };
+
+test("config show lists the local block without the command", () => {
+  const h = tmpHome();
+  const secretPath = join(h, "my-private-adapter.py");
+  writeFileSync(join(h, "config.json"), JSON.stringify({ local: { command: [process.execPath, secretPath] } }));
+  let r = run(h, ["config", "show"], { env: NO_LOCAL_KEY });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /local\.url: http:\/\/127\.0\.0\.1:8880\/v1/);
+  assert.match(r.stdout, /local\.model: kokoro/);
+  assert.match(r.stdout, /local\.command: configured/);
+  assert.ok(!r.stdout.includes("my-private-adapter") && !r.stdout.includes(process.execPath), "the command itself is never printed");
+  assert.match(r.stdout, /local-server: optional \(LOCAL_TTS_API_KEY\) not set/);
+  r = run(h, ["config", "show"], { env: { LOCAL_TTS_API_KEY: "test-key-local-1" } });
+  assert.match(r.stdout, /local-server: optional \(LOCAL_TTS_API_KEY\) configured/);
+  assert.ok(!r.stdout.includes("test-key-local-1"));
+  cleanup(h);
+  const h2 = tmpHome();
+  assert.match(run(h2, ["config", "show"], { env: NO_LOCAL_KEY }).stdout, /local\.command: not configured/);
+  cleanup(h2);
+});
+
+test("local providers are never missing keys", () => {
+  const h = tmpHome();
+  const r = run(h, ["config", "show"], { env: NO_LOCAL_KEY });
+  assert.doesNotMatch(r.stdout, /local-server: missing|local-command: missing/);
+  assert.doesNotMatch(r.stdout, /local-command:/, "local-command has no key line at all");
+  assert.match(r.stdout, /minimax: missing/, "online services still say missing");
+  cleanup(h);
+});
+
+test("key for a local provider says no key is needed", () => {
+  const h = tmpHome();
+  for (const p of ["local-server", "local-command"]) {
+    const r = run(h, ["key", p]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), t("en", "local_no_key"));
+    assert.equal(existsSync(join(h, "keys.env")), false, "no key file was opened");
+  }
+  cleanup(h);
+});
+
+test("config set refuses a remote local.url and the command", () => {
+  const h = tmpHome();
+  let r = run(h, ["config", "set", "local.url", "http://192.168.1.9:8880/v1"]);
+  assert.equal(r.status, 1);
+  assert.ok(r.stderr.includes("127.0.0.1, localhost or [::1]"), r.stderr);
+  r = run(h, ["config", "set", "local.command", "python x.py"]);
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr.trim(), t("en", "local_command_by_hand"));
+  assert.equal(run(h, ["config", "set", "local.url", "http://localhost:9000/v1"]).status, 0);
+  assert.equal(run(h, ["config", "set", "provider", "local-server"]).status, 0);
+  assert.match(run(h, ["config", "show"], { env: NO_LOCAL_KEY }).stdout, /provider: local-server/);
+  cleanup(h);
+});
+
+// In-process: a fake fetch is handed in, and what the program prints is captured.
+async function inProcess(h, argv, fetch) {
+  const outs = [], errs = [];
+  const w = process.stdout.write, ew = process.stderr.write, code0 = process.exitCode;
+  process.stdout.write = (c) => { outs.push(String(c)); return true; };
+  process.stderr.write = (c) => { errs.push(String(c)); return true; };
+  let code;
+  try {
+    await withEnv({ ...NO_KEYS, VOICE_RECAP_HOME: h, LOCAL_TTS_API_KEY: undefined }, () => runCli(argv, { providers: PROVIDERS, play: async () => ({ pid: 0 }), fetch }));
+    code = process.exitCode ?? 0;
+  } finally {
+    process.stdout.write = w; process.stderr.write = ew; process.exitCode = code0;
+  }
+  return { out: outs.join(""), err: errs.join(""), code };
+}
+
+test("voices for local-server needs no key", async () => {
+  const h = tmpHome();
+  writeFileSync(join(h, "config.json"), JSON.stringify({ provider: "local-server", local: { url: "http://127.0.0.1:8880/v1" } }));
+  const f = fakeFetch(() => json({ voices: [{ id: "af_heart" }, { id: "pf_dora" }, { id: "pm_alex" }] }));
+  const r = await inProcess(h, ["voices", "--lang", "pt-BR"], f);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].url, "http://127.0.0.1:8880/v1/audio/voices");
+  assert.equal(f.calls[0].headers.authorization, undefined);
+  assert.deepEqual(r.out.trim().split("\n").map((l) => l.split("\t")[0]), ["pf_dora", "pm_alex", "af_heart"], "the language of the voices comes first");
+  assert.doesNotMatch(r.err, /key/i);
+  cleanup(h);
+});
+
+test("voices for local-command is an empty list, not a missing key", async () => {
+  const h = tmpHome();
+  const r = await inProcess(h, ["voices", "--provider", "local-command", "--lang", "pt-BR"], fakeFetch(() => assert.fail("no network")));
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out.trim(), t("pt-BR", "voices_none", { lang: "pt-BR" }));
+  cleanup(h);
+});
+
+test("detect-local found", async () => {
+  const h = tmpHome();
+  const f = fakeFetch(() => json({ voices: [{ id: "a" }, { id: "b" }] }));
+  const r = await inProcess(h, ["config", "detect-local"], f);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out.trim(), t("en", "detect_found", { url: "http://127.0.0.1:8880/v1", count: 2 }));
+  cleanup(h);
+});
+
+test("detect-local none", async () => {
+  const h = tmpHome();
+  const r = await inProcess(h, ["config", "detect-local"], fakeFetch(() => status(404)));
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out.trim(), t("en", "detect_none"));
+  cleanup(h);
+});
+
+test("detect-local saves nothing", async () => {
+  const h = tmpHome();
+  await inProcess(h, ["config", "detect-local"], fakeFetch(() => json({ voices: [{ id: "a" }] })));
+  assert.equal(existsSync(join(h, "config.json")), false);
+  assert.deepEqual(readdirSync(h), []);
   cleanup(h);
 });
