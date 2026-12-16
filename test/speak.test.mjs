@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { speak, repeat, SpeakError, attemptMs, lastFile, spokeFile } from "../skills/voice-recap/scripts/lib/speak.mjs";
+import { speak, repeat, SpeakError, attemptMs, localAttemptMs, lastFile, spokeFile } from "../skills/voice-recap/scripts/lib/speak.mjs";
 import { DEFAULTS } from "../skills/voice-recap/scripts/lib/config.mjs";
 import { t } from "../skills/voice-recap/scripts/lib/i18n.mjs";
 import { NoPlayerError } from "../skills/voice-recap/scripts/lib/play.mjs";
@@ -400,4 +400,188 @@ test("repeat follows the store, and with nothing saved it says so", async () => 
     writeFileSync(lastFile("out-loud"), "{ not json");
     await assert.rejects(repeat({ play, store: "out-loud" }), (e) => e.msgKey === "nothing_to_repeat", "unreadable last.json");
   });
+});
+
+// ---- local voices: no key, one part at a time, one session, a longer budget ----
+
+const NO_LOCAL_KEY = { LOCAL_TTS_API_KEY: undefined };
+const localProvider = (over = {}) => ({
+  id: "local-server", needsKey: false, local: true, supports: { speed: true, style: false },
+  synth: async () => wav(), listVoices: async () => [{ id: "pf_dora", name: "pf_dora", lang: "pt-BR" }],
+  ...over,
+});
+const localCfg = (over = {}) => cfg({ provider: "local-server", local: { url: "http://127.0.0.1:8880/v1", model: "kokoro", command: null }, ...over });
+
+test("keyless local provider is tried without a key", async () => {
+  await inHome(async () => {
+    const calls = [];
+    const lp = localProvider({ synth: async (a) => { calls.push(a); return wav(); } });
+    const r = await speak({ text: "Hello there", lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play });
+    assert.equal(r.provider, "local-server");
+    assert.equal(r.fellBack, false);
+    assert.equal(r.notes.some((n) => n === t("en", "no_key", { provider: "local-server" })), false);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].key, undefined);
+    assert.equal(calls[0].voice, "pf_dora");
+  }, NO_LOCAL_KEY);
+});
+
+test("the optional key goes to a keyless provider when it exists", async () => {
+  await inHome(async () => {
+    const calls = [];
+    const lp = localProvider({ synth: async (a) => { calls.push(a); return wav(); } });
+    await speak({ text: "Hello there", lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play });
+    assert.equal(calls[0].key, "secret-local");
+  }, { LOCAL_TTS_API_KEY: "secret-local" });
+});
+
+test("a provider that needs a key still falls back without one", async () => {
+  await inHome(async () => {
+    const xai = { id: "xai", supports: {}, needsKey: true, synth: async () => assert.fail("must not run"), listVoices: async () => [] };
+    const r = await speak({ text: "Hello", lang: "en", cfg: cfg({ provider: "xai" }), providers: { system: fakeSystem(), xai }, play });
+    assert.equal(r.fellBack, true);
+    assert.ok(r.notes.includes(t("en", "no_key", { provider: "xai" })));
+  });
+});
+
+test("local provider gets cfg.local", async () => {
+  await inHome(async () => {
+    const synthArgs = [], listArgs = [];
+    const lp = localProvider({
+      synth: async (a) => { synthArgs.push(a); return wav(); },
+      listVoices: async (a) => { listArgs.push(a); return [{ id: "pf_dora", name: "pf_dora", lang: "pt-BR" }]; },
+    });
+    const c = localCfg({ local: { url: "http://localhost:9000/v1", model: "m", command: null } });
+    await speak({ text: "Hello there", lang: "pt-BR", cfg: c, providers: { system: fakeSystem(), "local-server": lp }, play });
+    assert.deepEqual(synthArgs[0].local, c.local);
+    assert.deepEqual(listArgs[0].local, c.local);
+    // an online provider does not get it
+    const seen = [];
+    const xai = { id: "xai", supports: {}, listVoices: async () => [], synth: async (a) => { seen.push(a); return wav(); } };
+    await speak({ text: "Hello", lang: "en", cfg: cfg({ provider: "xai", voices: { xai: { en: "v" } } }), providers: { system: fakeSystem(), xai }, play });
+    assert.equal("local" in seen[0], false);
+  }, { ...NO_LOCAL_KEY, XAI_API_KEY: "test-key-123" });
+});
+
+test("local parts are made one at a time", async () => {
+  await inHome(async () => {
+    let now = 0, max = 0;
+    const lp = localProvider({
+      synth: async (a) => {
+        now++; max = Math.max(max, now);
+        await new Promise((r) => setTimeout(r, 10));
+        now--;
+        return pcmToWav(Buffer.alloc(480, Number(a.text[0])), 24000);
+      },
+    });
+    const text = [1, 2, 3, 4].map((d) => String(d) + "a".repeat(1400) + ".").join(" ");
+    const r = await speak({ text, lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play });
+    assert.equal(r.parts, 4);
+    assert.equal(max, 1);
+    const data = readFileSync(r.file).subarray(44);
+    assert.deepEqual([...data].filter((_, i) => i % 480 === 0), [1, 2, 3, 4]);
+  }, NO_LOCAL_KEY);
+});
+
+test("one session for all parts and closed after", async () => {
+  await inHome(async () => {
+    const log = [];
+    const lp = localProvider({
+      id: "local-command",
+      synth: async () => assert.fail("a provider with a session is made through it"),
+      openSession: ({ local }) => {
+        log.push(["open", local.url]);
+        return { synth: async (a) => { log.push(["part", a.voice, a.lang]); return wav(); }, close: () => log.push(["close"]) };
+      },
+    });
+    const r = await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg({ provider: "local-command" }), providers: { system: fakeSystem(), "local-command": lp }, play });
+    assert.equal(r.provider, "local-command");
+    assert.deepEqual(log.map((x) => x[0]), ["open", "part", "part", "part", "close"]);
+    assert.equal(log[1][2], "pt-BR");
+  }, NO_LOCAL_KEY);
+});
+
+test("the session is closed after a failure and the speech falls back", async () => {
+  await inHome(async () => {
+    const log = [];
+    let n = 0;
+    const lp = localProvider({
+      id: "local-command",
+      openSession: () => ({
+        synth: async () => { if (++n === 2) throw new ProviderError("bad_response", "model broke"); return wav(); },
+        close: () => log.push("close"),
+      }),
+    });
+    const sysCalls = [];
+    const r = await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg({ provider: "local-command" }), providers: { system: fakeSystem(sysCalls), "local-command": lp }, play });
+    assert.deepEqual(log, ["close"]);
+    assert.equal(r.fellBack, true);
+    assert.equal(r.provider, "system");
+    assert.ok(r.notes.includes(t("pt-BR", "bad_response", { provider: "local-command", detail: "model broke" })));
+    assert.equal(sysCalls.length, 3);
+  }, NO_LOCAL_KEY);
+});
+
+test("a session that cannot open falls back with the reason", async () => {
+  await inHome(async () => {
+    const lp = localProvider({ id: "local-command", openSession: () => { throw new ProviderError("local_setup", "no command saved"); } });
+    const r = await speak({ text: "Hello there", lang: "en", cfg: localCfg({ provider: "local-command" }), providers: { system: fakeSystem(), "local-command": lp }, play });
+    assert.equal(r.fellBack, true);
+    assert.ok(r.notes.includes(t("en", "local_setup", { provider: "local-command", detail: "no command saved" })));
+  }, NO_LOCAL_KEY);
+});
+
+test("local voice that times out falls back to the system voice", async () => {
+  await inHome(async () => {
+    const log = [];
+    const lp = localProvider({
+      id: "local-command",
+      openSession: () => ({ synth: () => new Promise(() => {}), close: () => log.push("close") }),
+    });
+    const t0 = Date.now();
+    const r = await speak({
+      text: "Hello there", lang: "en", cfg: localCfg({ provider: "local-command" }),
+      providers: { system: fakeSystem(), "local-command": lp }, play, localAttemptMs: () => 60,
+    });
+    assert.ok(Date.now() - t0 < 3000);
+    assert.equal(r.fellBack, true);
+    assert.equal(r.provider, "system");
+    assert.ok(r.notes.includes(t("en", "timeout", { provider: "local-command" })));
+    assert.deepEqual(log, ["close"]);
+  }, NO_LOCAL_KEY);
+});
+
+test("the local budget covers all the text, not one part", async () => {
+  await inHome(async () => {
+    const seen = [];
+    const lp = localProvider({ synth: async () => wav() });
+    await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play, localAttemptMs: (chars) => { seen.push(chars); return 5000; } });
+    assert.deepEqual(seen, [3199]);
+  }, NO_LOCAL_KEY);
+});
+
+test("a local provider with an empty voice list uses its own voice without a warning", async () => {
+  await inHome(async () => {
+    const calls = [];
+    const lp = localProvider({ listVoices: async () => [], synth: async (a) => { calls.push(a); return wav(); } });
+    const r = await speak({ text: "Hello there", lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play });
+    assert.equal(r.provider, "local-server");
+    assert.equal(calls[0].voice, null);
+    assert.deepEqual(r.notes, []);
+  }, NO_LOCAL_KEY);
+});
+
+test("the voice list of a local server is cached per address", async () => {
+  await inHome(async (h) => {
+    const lp = localProvider({ cacheKey: (local) => "local-server-" + local.url.length });
+    await speak({ text: "Hello there", lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play });
+    assert.deepEqual(readdirSync(join(h, "cache")), ["voices-local-server-" + localCfg().local.url.length + ".json"]);
+  }, NO_LOCAL_KEY);
+});
+
+test("localAttemptMs values", () => {
+  assert.equal(localAttemptMs(0), 15000);
+  assert.equal(localAttemptMs(1500), 165000);
+  assert.equal(localAttemptMs(6000), 300000);
+  assert.equal(attemptMs(4), 50000, "online budgets are unchanged");
 });

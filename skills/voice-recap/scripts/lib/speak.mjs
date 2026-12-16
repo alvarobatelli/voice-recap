@@ -19,6 +19,11 @@ export const MAX_CHARS = 6000;
 export const TIMEOUT_MS = 20000;
 const PARALLEL = 2;
 
+// A voice that runs on this computer can be slow (no graphics card): its attempt gets one budget
+// for the whole text, 15 s plus 100 ms per character, up to 300 s. Online and system voices keep
+// attemptMs. A local speech is run from a Bash tool with a long timeout (see SKILL.md).
+export const localAttemptMs = (chars) => Math.min(15000 + 100 * chars, 300000);
+
 // The budget of one attempt with one service grows with the parts (20, 30, 40, 50 s) and stops
 // at 2.5 times the base: online plus computer voice stay under the 120 s default of a Bash tool.
 export const attemptMs = (parts, base = TIMEOUT_MS) => Math.min(base + (base / 2) * (parts - 1), base * 2.5);
@@ -51,29 +56,36 @@ async function pickVoiceFor(mod, providerId, lang, key, ctx, notes) {
   const saved = resolveVoice(cfg, providerId, lang, []);
   if (!saved.langMissing) return saved.id; // a saved voice
   let list = null;
+  const cacheKey = mod.cacheKey?.(cfg.local);
   try {
     list = await listVoicesCached(providerId, lang, () => withTimeout(left(), (signal) =>
-      mod.listVoices({ lang, key: key?.value, keyName: key?.name, fetch, signal })), now, { cacheFailure: true });
+      mod.listVoices({ lang, key: key?.value, keyName: key?.name, fetch, signal, ...(mod.local ? { local: cfg.local } : {}) })),
+    now, { cacheFailure: true, ...(cacheKey ? { cacheKey } : {}) });
   } catch { list = null; }
   const r = resolveVoice(cfg, providerId, lang, list);
   if (r.auto) notes.push(t(msgLang, "voice_auto_picked", { lang, voice: r.name, provider: providerId }));
-  if (r.langMissing) notes.push(t(msgLang, "voice_lang_missing", { lang, provider: providerId }));
+  // A local program or server with no voice list has no voices to be missing: it uses its own voice.
+  const noList = mod.local && Array.isArray(list) && list.length === 0;
+  if (r.langMissing && !noList) notes.push(t(msgLang, "voice_lang_missing", { lang, provider: providerId }));
   return r.id;
 }
 
-// All the parts with the voice already chosen, PARALLEL at a time, in order. The first failure
-// stops new parts from starting and is the one that is raised.
-async function synthParts(mod, providerId, key, ctx, voice, lang) {
+// All the parts with the voice already chosen, PARALLEL at a time (one at a time for a local
+// voice), in order. The first failure stops new parts from starting and is the one that is raised.
+// `session` is the open program of a local-command voice: the parts go through it.
+async function synthParts(mod, providerId, key, ctx, voice, lang, session) {
   const { cfg, fetch, parts } = ctx;
   const wavs = new Array(parts.length);
   let next = 0, failed = false;
   const one = async (text) => {
     let wav;
     try {
-      wav = await withTimeout(ctx.left(), (signal) => mod.synth({
-        text, voice, lang, speed: cfg.speed, style: mod.supports?.style ? cfg.style : "",
-        key: key?.value, keyName: key?.name, fetch, signal,
-      }));
+      wav = await withTimeout(ctx.left(), (signal) => (session
+        ? session.synth({ text, voice, lang, speed: cfg.speed, signal })
+        : mod.synth({
+          text, voice, lang, speed: cfg.speed, style: mod.supports?.style ? cfg.style : "",
+          key: key?.value, keyName: key?.name, fetch, signal, ...(mod.local ? { local: cfg.local } : {}),
+        })));
     } catch (e) {
       if (e instanceof NoSystemVoiceError) throw e;
       throw asProviderError(e, key?.value, providerId);
@@ -87,14 +99,25 @@ async function synthParts(mod, providerId, key, ctx, voice, lang) {
       try { wavs[i] = await one(parts[i]); } catch (e) { failed = true; throw e; }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL, parts.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(mod.local ? 1 : PARALLEL, parts.length) }, worker));
   return wavs;
 }
 
 async function synthWith(mod, providerId, lang, key, ctx0, notes) {
-  const ctx = { ...ctx0, left: budget(attemptMs(ctx0.parts.length, ctx0.timeoutMs)) };
+  const ms = mod.local ? ctx0.localBudget(ctx0.chars) : attemptMs(ctx0.parts.length, ctx0.timeoutMs);
+  const ctx = { ...ctx0, left: budget(ms) };
   const voice = await pickVoiceFor(mod, providerId, lang, key, ctx, notes);
-  const wav = joinWavs(await synthParts(mod, providerId, key, ctx, voice, lang));
+  let session = null;
+  let wavs;
+  try {
+    if (mod.openSession) {
+      try { session = mod.openSession({ local: ctx.cfg.local }); } catch (e) { throw asProviderError(e, key?.value, providerId); }
+    }
+    wavs = await synthParts(mod, providerId, key, ctx, voice, lang, session);
+  } finally {
+    try { session?.close(); } catch { /* the program is already gone */ }
+  }
+  const wav = joinWavs(wavs);
   if (!wav) {
     if (providerId === "system") throw new SpeakError("join_failed");
     throw tagProvider(new ProviderError("bad_response", "the audio parts do not match"), providerId);
@@ -116,22 +139,22 @@ async function synthSystem(providers, lang, ctx, notes) {
   }
 }
 
-export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = Date.now(), providers = PROVIDERS, play = realPlay, timeoutMs = TIMEOUT_MS, store = "recaps", markSpoke = true }) {
+export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = Date.now(), providers = PROVIDERS, play = realPlay, timeoutMs = TIMEOUT_MS, store = "recaps", markSpoke = true, localAttemptMs: localBudget = localAttemptMs }) {
   const body = String(text ?? "").trim();
   const msgLang = cfg.language && cfg.language !== "auto" ? cfg.language : (lang ?? "en");
   if (!body) throw new SpeakError("empty_text");
   if (body.length > MAX_CHARS) throw new SpeakError("too_long", { max: MAX_CHARS });
   const useLang = lang ?? (cfg.language && cfg.language !== "auto" ? cfg.language : "en");
-  const ctx = { cfg, fetch, timeoutMs, msgLang, now, parts: splitText(body) };
+  const ctx = { cfg, fetch, timeoutMs, msgLang, now, parts: splitText(body), chars: body.length, localBudget };
   const notes = cfg.broken ? [t(msgLang, "config_broken")] : [];
   let providerId = cfg.provider || "system";
   let result = null;
 
   if (providerId !== "system") {
     const mod = providers[providerId];
-    const key = getKey(providerId);
+    const key = getKey(providerId); // a local voice needs none: its key, if there is one, is optional
     try {
-      if (!key) throw new ProviderError("no_key");
+      if (!key && mod?.needsKey !== false) throw new ProviderError("no_key");
       if (!mod) throw new ProviderError("bad_response", `unknown provider ${providerId}`);
       result = await synthWith(mod, providerId, useLang, key, ctx, notes);
     } catch (e) {
