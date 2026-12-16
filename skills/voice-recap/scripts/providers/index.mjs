@@ -9,5 +9,8 @@ import * as mistral from "./mistral.mjs";
 import * as xai from "./xai.mjs";
 import * as minimax from "./minimax.mjs";
 import * as google from "./google.mjs";
+import * as localServer from "./local-server.mjs";
 
-export const PROVIDERS = { system, gemini, elevenlabs, mistral, xai, minimax, google };
+// needsKey === false: works with no key. local === true: runs on this computer, takes cfg.local
+// in synth/listVoices and is run one part at a time (see lib/speak.mjs).
+export const PROVIDERS = { system, gemini, elevenlabs, mistral, xai, minimax, google, "local-server": localServer };
