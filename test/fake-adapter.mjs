@@ -8,7 +8,10 @@
 //   garbage    writes bytes that are not a WAV and answers ok
 //   echo-utf8  like ok, and also writes the text it received to the file FAKE_ADAPTER_SIDE
 //   noexit     like ok, but does not end when stdin closes
+//   hang-pid   on its first request: writes its own pid to FAKE_ADAPTER_SIDE, starts a program that
+//              is not node (a sleeper) and writes ITS pid to FAKE_ADAPTER_SIDE + ".sleeper", then never answers
 // `node --test` also loads every file in test/ as a test, with no mode set: do nothing then.
+import { spawn } from "node:child_process";
 import { writeFileSync, appendFileSync } from "node:fs";
 import { pcmToWav } from "../skills/voice-recap/scripts/lib/wav.mjs";
 
@@ -21,6 +24,14 @@ if (process.env.FAKE_ADAPTER_MODE) {
     const req = JSON.parse(line);
     switch (mode) {
       case "hang": return;
+      case "hang-pid": {
+        writeFileSync(process.env.FAKE_ADAPTER_SIDE, String(process.pid));
+        const win = process.platform === "win32";
+        const sleeper = spawn(win ? "powershell" : "sleep", win ? ["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep 120"] : ["120"], { stdio: "ignore", windowsHide: true });
+        sleeper.on("error", () => {});
+        if (sleeper.pid) writeFileSync(process.env.FAKE_ADAPTER_SIDE + ".sleeper", String(sleeper.pid));
+        return;
+      }
       case "error": return process.stdout.write("error: voice model missing\n");
       case "exit1":
         process.stderr.write("boom from the adapter\n");
@@ -45,6 +56,6 @@ if (process.env.FAKE_ADAPTER_MODE) {
       if (line.trim()) answer(line);
     }
   });
-  process.stdin.on("end", () => { if (mode !== "noexit" && mode !== "hang") process.exit(0); });
-  if (mode === "hang" || mode === "noexit") setInterval(() => {}, 1000);
+  process.stdin.on("end", () => { if (mode !== "noexit" && mode !== "hang" && mode !== "hang-pid") process.exit(0); });
+  if (mode === "hang" || mode === "noexit" || mode === "hang-pid") setInterval(() => {}, 1000);
 }

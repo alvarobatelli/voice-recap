@@ -6,7 +6,8 @@ import { speak, repeat, SpeakError, attemptMs, localAttemptMs, lastFile, spokeFi
 import { DEFAULTS } from "../skills/voice-recap/scripts/lib/config.mjs";
 import { t } from "../skills/voice-recap/scripts/lib/i18n.mjs";
 import { NoPlayerError } from "../skills/voice-recap/scripts/lib/play.mjs";
-import { pcmToWav } from "../skills/voice-recap/scripts/lib/wav.mjs";
+import { splitGrowing } from "../skills/voice-recap/scripts/lib/split.mjs";
+import { isWav, pcmToWav } from "../skills/voice-recap/scripts/lib/wav.mjs";
 import { NoSystemVoiceError, ProviderError } from "../skills/voice-recap/scripts/providers/errors.mjs";
 import { tmpHome, cleanup, withEnv, NO_KEYS } from "./helpers.mjs";
 
@@ -405,6 +406,8 @@ test("repeat follows the store, and with nothing saved it says so", async () => 
 // ---- local voices: no key, one part at a time, one session, a longer budget ----
 
 const NO_LOCAL_KEY = { LOCAL_TTS_API_KEY: undefined };
+// These tests are about the whole text made in one go (the 0.5.0 path), so no player is pretended.
+const NO_PLAYER = () => false;
 const localProvider = (over = {}) => ({
   id: "local-server", needsKey: false, local: true, supports: { speed: true, style: false },
   synth: async () => wav(), listVoices: async () => [{ id: "pf_dora", name: "pf_dora", lang: "pt-BR" }],
@@ -475,7 +478,7 @@ test("local parts are made one at a time", async () => {
       },
     });
     const text = [1, 2, 3, 4].map((d) => String(d) + "a".repeat(1400) + ".").join(" ");
-    const r = await speak({ text, lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play });
+    const r = await speak({ text, lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play, canPlay: NO_PLAYER });
     assert.equal(r.parts, 4);
     assert.equal(max, 1);
     const data = readFileSync(r.file).subarray(44);
@@ -494,7 +497,7 @@ test("one session for all parts and closed after", async () => {
         return { synth: async (a) => { log.push(["part", a.voice, a.lang]); return wav(); }, close: () => log.push(["close"]) };
       },
     });
-    const r = await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg({ provider: "local-command" }), providers: { system: fakeSystem(), "local-command": lp }, play });
+    const r = await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg({ provider: "local-command" }), providers: { system: fakeSystem(), "local-command": lp }, play, canPlay: NO_PLAYER });
     assert.equal(r.provider, "local-command");
     assert.deepEqual(log.map((x) => x[0]), ["open", "part", "part", "part", "close"]);
     assert.equal(log[1][2], "pt-BR");
@@ -513,7 +516,7 @@ test("the session is closed after a failure and the speech falls back", async ()
       }),
     });
     const sysCalls = [];
-    const r = await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg({ provider: "local-command" }), providers: { system: fakeSystem(sysCalls), "local-command": lp }, play });
+    const r = await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg({ provider: "local-command" }), providers: { system: fakeSystem(sysCalls), "local-command": lp }, play, canPlay: NO_PLAYER });
     assert.deepEqual(log, ["close"]);
     assert.equal(r.fellBack, true);
     assert.equal(r.provider, "system");
@@ -555,7 +558,7 @@ test("the local budget covers all the text, not one part", async () => {
   await inHome(async () => {
     const seen = [];
     const lp = localProvider({ synth: async () => wav() });
-    await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play, localAttemptMs: (chars) => { seen.push(chars); return 5000; } });
+    await speak({ text: sentences(32), lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play, canPlay: NO_PLAYER, localAttemptMs: (chars) => { seen.push(chars); return 5000; } });
     assert.deepEqual(seen, [3199]);
   }, NO_LOCAL_KEY);
 });
@@ -584,4 +587,173 @@ test("localAttemptMs values", () => {
   assert.equal(localAttemptMs(1500), 165000);
   assert.equal(localAttemptMs(6000), 300000);
   assert.equal(attemptMs(4), 50000, "online budgets are unchanged");
+});
+
+// ---- a long text with a local voice starts speaking after its first part ----
+
+const NOW = 1700000000000;
+const longText = () => Array.from({ length: 12 }, (_, i) => `Sentence number ${i} ${"x".repeat(80)}.`).join(" ");
+const noStore = (h) => join(h, "recaps");
+
+// Fakes for a stream: a stop that counts, a player that exists, a runner that is only recorded.
+function kit(over = {}) {
+  const events = [], jobs = [];
+  return {
+    events, jobs,
+    opts: {
+      now: NOW,
+      stop: () => events.push("stop"),
+      canPlay: () => true,
+      startStream: (job) => { events.push("start"); jobs.push(job); return { pid: 1, started: NOW }; },
+      ...over,
+    },
+  };
+}
+const recording = (events, over = {}) => localProvider({ synth: async (a) => { events.push(["synth", a.text]); return wav(); }, ...over });
+
+test("a long local text starts a stream", async () => {
+  await inHome(async (h) => {
+    const k = kit(), plays = [];
+    const text = longText();
+    assert.ok(text.length > 1000);
+    const lp = recording(k.events);
+    const r = await speak({ text, lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play: async (f) => { plays.push(f); }, ...k.opts });
+    const parts = splitGrowing(text);
+    assert.deepEqual(k.events, ["stop", ["synth", parts[0]], "start"]);
+    assert.deepEqual(plays, [], "the runner plays, not speak");
+    const job = k.jobs[0];
+    assert.deepEqual(job.parts, parts);
+    assert.equal(job.provider, "local-server");
+    assert.equal(job.store, "recaps");
+    assert.equal(job.lang, "pt-BR");
+    assert.equal(job.voice, "pf_dora");
+    assert.equal(job.speed, 1);
+    assert.deepEqual(job.local, localCfg().local);
+    assert.ok(existsSync(job.file));
+    assert.ok(isWav(readFileSync(job.file)), "the speech file holds part 1");
+    assert.equal(r.streaming, true);
+    assert.equal(r.played, true);
+    assert.equal(r.parts, parts.length);
+    assert.equal(r.file, job.file);
+    const last = JSON.parse(readFileSync(lastFile("recaps"), "utf8"));
+    assert.equal(last.speechId, job.speechId);
+    assert.equal(last.inProgress, true);
+    assert.equal(last.file, job.file);
+    assert.deepEqual(last.runner, { pid: 1, started: NOW });
+    assert.ok(existsSync(spokeFile()));
+    assert.ok(existsSync(noStore(h)));
+  }, NO_LOCAL_KEY);
+});
+
+test("--auto does not mark spoke for a stream", async () => {
+  await inHome(async () => {
+    const k = kit();
+    const r = await speak({ text: longText(), lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": recording(k.events) }, play, markSpoke: false, ...k.opts });
+    assert.equal(r.streaming, true);
+    assert.equal(existsSync(spokeFile()), false);
+  }, NO_LOCAL_KEY);
+});
+
+test("a local voice stops the old speech first, an online voice does not", async () => {
+  await inHome(async () => {
+    const k = kit();
+    await speak({ text: "Hello there", lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": recording(k.events) }, play, ...k.opts });
+    assert.equal(k.events[0], "stop");
+    assert.equal(k.events.filter((e) => e === "stop").length, 1);
+    const k2 = kit();
+    const xai = { id: "xai", supports: {}, listVoices: async () => [], synth: async () => wav() };
+    await speak({ text: longText(), lang: "en", cfg: cfg({ provider: "xai", voices: { xai: { en: "v" } } }), providers: { system: fakeSystem(), xai }, play, ...k2.opts });
+    assert.deepEqual(k2.events, [], "an online voice never stops or streams");
+  }, { ...NO_LOCAL_KEY, XAI_API_KEY: "test-key-123" });
+});
+
+test("a short local text does not stream", async () => {
+  await inHome(async () => {
+    const k = kit(), plays = [];
+    const text = "x".repeat(299) + ".";
+    assert.equal(text.length, 300);
+    const r = await speak({ text, lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": recording(k.events) }, play: async (f) => { plays.push(f); }, ...k.opts });
+    assert.equal(r.streaming, false);
+    assert.equal(k.jobs.length, 0);
+    assert.equal(plays.length, 1);
+    const last = JSON.parse(readFileSync(lastFile("recaps"), "utf8"));
+    assert.equal(last.inProgress, undefined);
+  }, NO_LOCAL_KEY);
+});
+
+test("no audio player, no stream: the whole text is made as in 0.5.0", async () => {
+  await inHome(async () => {
+    const k = kit({ canPlay: () => false }), plays = [], calls = [];
+    const lp = localProvider({ synth: async (a) => { calls.push(a.text); return wav(); } });
+    const text = longText();
+    const r = await speak({ text, lang: "pt-BR", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": lp }, play: async (f) => { plays.push(f); }, ...k.opts });
+    assert.equal(k.jobs.length, 0);
+    assert.equal(r.streaming, false);
+    assert.equal(calls.length, 1, "1,200 characters fit in one 1,500 part");
+    assert.equal(calls[0], text);
+    assert.equal(plays.length, 1);
+  }, NO_LOCAL_KEY);
+});
+
+test("an online voice with a long text keeps the 0.5.0 path", async () => {
+  await inHome(async () => {
+    const k = kit(), plays = [], calls = [];
+    const xai = { id: "xai", supports: {}, listVoices: async () => [], synth: async (a) => { calls.push(a.text); return wav(); } };
+    const r = await speak({ text: sentences(32), lang: "en", cfg: cfg({ provider: "xai", voices: { xai: { en: "v" } } }), providers: { system: fakeSystem(), xai }, play: async (f) => { plays.push(f); }, ...k.opts });
+    assert.equal(r.provider, "xai");
+    assert.equal(r.streaming, false);
+    assert.equal(calls.length, 3);
+    assert.equal(plays.length, 1);
+    assert.deepEqual(k.events, []);
+  }, { ...NO_LOCAL_KEY, XAI_API_KEY: "test-key-123" });
+});
+
+test("a failed first part falls back to the computer voice with the whole text", async () => {
+  await inHome(async () => {
+    const k = kit(), plays = [], sysCalls = [];
+    const lp = localProvider({ synth: async () => { throw new ProviderError("network", "refused"); } });
+    const text = longText();
+    const r = await speak({ text, lang: "en", cfg: localCfg(), providers: { system: fakeSystem(sysCalls), "local-server": lp }, play: async (f) => { plays.push(f); }, ...k.opts });
+    assert.equal(k.jobs.length, 0);
+    assert.equal(r.provider, "system");
+    assert.equal(r.fellBack, true);
+    assert.equal(r.streaming, false);
+    assert.ok(r.notes.includes(t("en", "fallback_system", { provider: "local-server" })));
+    assert.ok(r.notes.includes(t("en", "network", { provider: "local-server", detail: "refused" })));
+    assert.deepEqual(sysCalls.map((c) => c.text), [text], "the whole text, made by the computer voice");
+    assert.equal(plays.length, 1);
+  }, NO_LOCAL_KEY);
+});
+
+test("a stream that cannot start plays part 1 and says where it stopped", async () => {
+  await inHome(async () => {
+    const k = kit({ startStream: () => { throw new Error("no runner"); } }), plays = [];
+    const text = longText();
+    const r = await speak({ text, lang: "en", cfg: localCfg(), providers: { system: fakeSystem(), "local-server": recording(k.events) }, play: async (f) => { plays.push(f); }, ...k.opts });
+    assert.equal(r.streaming, false);
+    assert.equal(plays.length, 1);
+    assert.equal(plays[0], r.file);
+    assert.ok(r.notes.includes(t("en", "stream_stopped", { part: 2, parts: splitGrowing(text).length, detail: "no runner" })));
+    assert.equal(JSON.parse(readFileSync(lastFile("recaps"), "utf8")).inProgress, undefined);
+  }, NO_LOCAL_KEY);
+});
+
+test("a stream note is shown once, and a refused text does not eat it", async () => {
+  await inHome(async (h) => {
+    mkdirSync(noStore(h), { recursive: true });
+    const noteFile = join(noStore(h), "stream-note.json");
+    writeFileSync(noteFile, JSON.stringify({ speechId: "x", part: 3, parts: 5, detail: "the local server did not answer" }));
+    const base = { lang: "en", cfg: cfg({ voices: { system: { en: "sys-en" } } }), providers: { system: fakeSystem() }, play };
+    await assert.rejects(speak({ ...base, text: "   " }), (e) => e.msgKey === "empty_text");
+    assert.ok(existsSync(noteFile), "a refused text leaves the note for the next speech");
+    const first = await speak({ ...base, text: "Done." });
+    assert.ok(first.notes.includes(t("en", "stream_stopped", { part: 3, parts: 5, detail: "the local server did not answer" })));
+    assert.equal(existsSync(noteFile), false);
+    const second = await speak({ ...base, text: "Done." });
+    assert.deepEqual(second.notes, []);
+    writeFileSync(noteFile, "{ not json");
+    const third = await speak({ ...base, text: "Done." });
+    assert.deepEqual(third.notes, [], "a broken note is just deleted");
+    assert.equal(existsSync(noteFile), false);
+  });
 });

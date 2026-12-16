@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pcmToWav, isWav, joinWavs, fromHex, fromBase64 } from "../skills/voice-recap/scripts/lib/wav.mjs";
+import { pcmToWav, isWav, joinWavs, readWav, wavDurationMs, fromHex, fromBase64 } from "../skills/voice-recap/scripts/lib/wav.mjs";
 
 test("pcmToWav builds a 44-byte PCM header", () => {
   const wav = pcmToWav(Buffer.alloc(4800), 24000);
@@ -86,4 +86,12 @@ test("fromHex and fromBase64", () => {
   assert.throws(() => fromHex("zz"));
   assert.throws(() => fromHex("abc"));
   assert.deepEqual([...fromBase64("AAE=")], [0, 1]);
+});
+
+test("wavDurationMs reads the length from the header", () => {
+  assert.equal(wavDurationMs(pcmToWav(Buffer.alloc(48000), 24000)), 1000);
+  assert.equal(wavDurationMs(pcmToWav(Buffer.alloc(24000), 24000)), 500);
+  assert.equal(wavDurationMs(Buffer.from("not audio")), 0);
+  assert.equal(readWav(Buffer.from("not audio")), null);
+  assert.equal(readWav(pcmToWav(Buffer.alloc(480), 24000)).data.length, 480);
 });

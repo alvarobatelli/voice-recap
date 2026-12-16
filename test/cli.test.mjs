@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run as runCli } from "../skills/voice-recap/scripts/lib/cli.mjs";
 import { t } from "../skills/voice-recap/scripts/lib/i18n.mjs";
+import { splitGrowing } from "../skills/voice-recap/scripts/lib/split.mjs";
 import { PROVIDERS } from "../skills/voice-recap/scripts/providers/index.mjs";
 import { fakeFetch, json, status } from "./fake-fetch.mjs";
 import { tmpHome, cleanup, cleanEnv, withEnv, NO_KEYS } from "./helpers.mjs";
@@ -346,5 +347,25 @@ test("detect-local saves nothing", async () => {
   await inProcess(h, ["config", "detect-local"], fakeFetch(() => json({ voices: [{ id: "a" }] })));
   assert.equal(existsSync(join(h, "config.json")), false);
   assert.deepEqual(readdirSync(h), []);
+  cleanup(h);
+});
+
+// ---- a long text with a local voice starts speaking early ----
+
+const STREAM_ENV = { VR_TEST_STREAM: "1", LOCAL_TTS_API_KEY: "" };
+const longText = Array.from({ length: 12 }, (_, i) => `Sentence number ${i} ${"x".repeat(80)}.`).join(" ");
+
+test("speak prints started_streaming for a long local text, and played for a short one", () => {
+  const h = tmpHome();
+  writeFileSync(join(h, "config.json"), JSON.stringify({ provider: "local-server" }));
+  const long = run(h, ["speak", "--lang", "en"], { input: longText, env: STREAM_ENV });
+  assert.equal(long.status, 0, long.stderr);
+  const parts = splitGrowing(longText).length;
+  assert.ok(parts > 1);
+  assert.equal(long.stdout.split("\n")[0], t("en", "started_streaming", { chars: longText.length, provider: "local-server", voice: "default", parts }));
+  assert.equal(JSON.parse(readFileSync(join(h, "recaps", "last.json"), "utf8")).inProgress, true);
+  const short = run(h, ["speak", "--lang", "en"], { input: "Done. All good.", env: STREAM_ENV });
+  assert.equal(short.status, 0, short.stderr);
+  assert.equal(short.stdout.split("\n")[0], t("en", "played", { chars: 15, provider: "local-server", voice: "default" }));
   cleanup(h);
 });

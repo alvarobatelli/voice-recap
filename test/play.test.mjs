@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { playerCommand, play, stop, NoPlayerError } from "../skills/voice-recap/scripts/lib/play.mjs";
+import { playerCommand, hasPlayer, play, stop, NoPlayerError } from "../skills/voice-recap/scripts/lib/play.mjs";
 import { tmpHome, cleanup, withEnv } from "./helpers.mjs";
 
 test("playerCommand win32 keeps the path out of the command line", () => {
@@ -109,4 +109,11 @@ test("stop() never kills a reused pid: another program, or the same pid started 
     assert.equal(existsSync(join(h, "playing.json")), false);
   });
   cleanup(h);
+});
+
+test("hasPlayer: always on windows and mac, on linux only when a player exists", () => {
+  assert.equal(hasPlayer("win32", () => false), true);
+  assert.equal(hasPlayer("darwin", () => false), true);
+  assert.equal(hasPlayer("linux", () => false), false);
+  assert.equal(hasPlayer("linux", (b) => b === "aplay"), true);
 });

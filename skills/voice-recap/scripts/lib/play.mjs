@@ -39,6 +39,11 @@ export function playerCommand(platform, wavPath, has) {
   return null;
 }
 
+// Is there a program that can play a WAV on this computer?
+export function hasPlayer(platform = process.platform, has = hasBin) {
+  return playerCommand(platform, "x.wav", has) !== null;
+}
+
 function defaultKill(pid) {
   if (process.platform === "win32") {
     return spawnSync("taskkill", ["/PID", String(pid), "/T", "/F", "/FI", "IMAGENAME eq node.exe"], { windowsHide: true, stdio: "ignore" }).status === 0;

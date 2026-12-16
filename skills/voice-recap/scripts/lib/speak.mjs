@@ -1,6 +1,9 @@
 // speak(): validate the text, cut it into parts, pick provider + voice once, synthesize the parts
 // inside one time budget, fall back to the system voice with the reason, join the parts into one
 // WAV, save it, play it, and leave the files "repeat" and the Stop hook read.
+// A long text with a local voice is different: only the first small part is made here, and a
+// detached runner (stream.mjs, stream-runner.mjs) makes and plays the rest while it is heard.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { PROVIDERS } from "../providers/index.mjs";
@@ -8,9 +11,10 @@ import { NoSystemVoiceError, ProviderError, tagProvider } from "../providers/err
 import { ensureHome, getKey, home, spokeFile } from "./config.mjs";
 import { asProviderError, budget, withTimeout } from "./deadline.mjs";
 import { t } from "./i18n.mjs";
-import { NoPlayerError, play as realPlay } from "./play.mjs";
+import { NoPlayerError, hasPlayer, play as realPlay, stop as realStop } from "./play.mjs";
 import { listVoicesCached, resolveVoice } from "./voices.mjs";
-import { splitText } from "./split.mjs";
+import { splitGrowing, splitText } from "./split.mjs";
+import { STREAM_MIN_CHARS, localFirstMs, realStartStream, takeStreamNote } from "./stream.mjs";
 import { isWav, joinWavs } from "./wav.mjs";
 
 export { spokeFile };
@@ -139,7 +143,7 @@ async function synthSystem(providers, lang, ctx, notes) {
   }
 }
 
-export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = Date.now(), providers = PROVIDERS, play = realPlay, timeoutMs = TIMEOUT_MS, store = "recaps", markSpoke = true, localAttemptMs: localBudget = localAttemptMs }) {
+export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = Date.now(), providers = PROVIDERS, play = realPlay, timeoutMs = TIMEOUT_MS, store = "recaps", markSpoke = true, localAttemptMs: localBudget = localAttemptMs, stop = realStop, canPlay = hasPlayer, startStream = realStartStream }) {
   const body = String(text ?? "").trim();
   const msgLang = cfg.language && cfg.language !== "auto" ? cfg.language : (lang ?? "en");
   if (!body) throw new SpeakError("empty_text");
@@ -147,8 +151,11 @@ export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = D
   const useLang = lang ?? (cfg.language && cfg.language !== "auto" ? cfg.language : "en");
   const ctx = { cfg, fetch, timeoutMs, msgLang, now, parts: splitText(body), chars: body.length, localBudget };
   const notes = cfg.broken ? [t(msgLang, "config_broken")] : [];
+  const stopped = takeStreamNote(store); // why the last speech stopped part-way: shown once
+  if (stopped) notes.push(t(msgLang, "stream_stopped", stopped));
   let providerId = cfg.provider || "system";
   let result = null;
+  let streamParts = null;
 
   if (providerId !== "system") {
     const mod = providers[providerId];
@@ -156,9 +163,14 @@ export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = D
     try {
       if (!key && mod?.needsKey !== false) throw new ProviderError("no_key");
       if (!mod) throw new ProviderError("bad_response", `unknown provider ${providerId}`);
-      result = await synthWith(mod, providerId, useLang, key, ctx, notes);
+      if (mod.local) stop(); // two local voices at once would fight for the processor
+      if (mod.local && body.length > STREAM_MIN_CHARS && canPlay()) streamParts = splitGrowing(body);
+      // A stream makes only its first part here, with the budget of that part alone.
+      result = await synthWith(mod, providerId, useLang, key, streamParts
+        ? { ...ctx, parts: [streamParts[0]], chars: streamParts[0].length, localBudget: localFirstMs } : ctx, notes);
     } catch (e) {
       if (!(e instanceof ProviderError)) throw e;
+      streamParts = null;
       notes.push(t(msgLang, e.kind, { provider: providerId, detail: e.detail }));
       notes.push(t(msgLang, "fallback_system", { provider: providerId }));
     }
@@ -174,6 +186,13 @@ export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = D
     }
   }
   const file = saveWav(result.wav, now, cfg.keep_audio ?? 20, store);
+  if (streamParts) {
+    const runner = beginStream({ startStream, store, now, notes, msgLang, parts: streamParts, file, keep: cfg.keep_audio ?? 20, providerId, voice: result.voice ?? null, lang: useLang, cfg });
+    if (runner) {
+      if (markSpoke) writeFileSync(spokeFile(), JSON.stringify({ at: now }));
+      return { provider: providerId, voice: result.voice ?? "default", chars: body.length, parts: streamParts.length, file, fellBack: false, played: true, streaming: true, notes };
+    }
+  }
   writeFileSync(lastFile(store), JSON.stringify({ file, at: now }));
   let played = true;
   try {
@@ -186,7 +205,26 @@ export async function speak({ text, lang, cfg, fetch = globalThis.fetch, now = D
   // markSpoke is false for the recap the hook asked for (--auto): it must not tell the other
   // sessions "something spoke", or their own automatic recap would stay quiet.
   if (played && markSpoke) writeFileSync(spokeFile(), JSON.stringify({ at: now }));
-  return { provider: providerId, voice: result.voice ?? "default", chars: body.length, parts: ctx.parts.length, file, fellBack, played, notes };
+  return { provider: providerId, voice: result.voice ?? "default", chars: body.length, parts: ctx.parts.length, file, fellBack, played, streaming: false, notes };
+}
+
+// Part 1 is saved: hand the rest of the speech to the runner. Gives the runner's pid, or null
+// when it could not start (then part 1 is played alone and the note says where it stopped).
+function beginStream({ startStream, store, now, notes, msgLang, parts, file, keep, providerId, voice, lang, cfg }) {
+  const job = { speechId: randomUUID(), parts, file, store, keep, provider: providerId, voice, lang, speed: cfg.speed, local: cfg.local };
+  writeFileSync(lastFile(store), JSON.stringify({ file, at: now, speechId: job.speechId, inProgress: true }));
+  let runner;
+  try {
+    runner = startStream(job);
+  } catch (e) {
+    notes.push(t(msgLang, "stream_stopped", { part: 2, parts: parts.length, detail: String(e?.message ?? e).slice(0, 100) }));
+    return null;
+  }
+  try { // the runner keeps last.json up to date; this only adds its pid, if the speech is still ours
+    const last = JSON.parse(readFileSync(lastFile(store), "utf8"));
+    if (last.speechId === job.speechId) writeFileSync(lastFile(store), JSON.stringify({ ...last, runner }));
+  } catch { /* last.json is the runner's business now */ }
+  return runner;
 }
 
 // Plays the file of the last request again (last.json of the store). No synthesis, no cost.

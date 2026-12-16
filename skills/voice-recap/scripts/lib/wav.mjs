@@ -26,7 +26,7 @@ export function isWav(buf) {
 
 // Reads the `fmt ` and `data` chunks of a WAV. Other chunks (LIST, fact...) are skipped. A
 // declared size larger than the file (a WAV streamed to stdout) is cut to the bytes that exist.
-function readWav(buf) {
+export function readWav(buf) {
   if (!isWav(buf)) return null;
   let fmt = null;
   let offset = 12;
@@ -45,6 +45,13 @@ function readWav(buf) {
     offset = start + size + (size & 1); // chunks are padded to an even size
   }
   return null;
+}
+
+// How long a WAV plays, in milliseconds, or 0 when its header cannot be read.
+export function wavDurationMs(buf) {
+  const w = readWav(buf);
+  const byteRate = w ? w.fmt.readUInt32LE(8) : 0;
+  return byteRate > 0 ? Math.round((w.data.length / byteRate) * 1000) : 0;
 }
 
 const chunk = (id, body) => {

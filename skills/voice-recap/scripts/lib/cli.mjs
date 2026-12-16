@@ -61,15 +61,20 @@ async function readStdin() {
 const out = (s) => process.stdout.write(s + "\n");
 const fail = (s) => { process.stderr.write(s + "\n"); process.exitCode = 1; };
 
-// First line says what really happened (spoken, or only recorded), then the notes.
+// First line says what really happened (spoken, started speaking, or only recorded), then the notes.
 function report(lang, r) {
-  out(t(lang, r.played ? "played" : "not_played", { chars: r.chars, provider: r.provider, voice: r.voice }));
+  const key = r.streaming ? "started_streaming" : r.played ? "played" : "not_played";
+  out(t(lang, key, { chars: r.chars, provider: r.provider, voice: r.voice, parts: r.parts }));
   for (const n of r.notes) out(n);
 }
 
+// What a test hands in to keep a long local speech from starting a real runner. Undefined means
+// the real one, because speak() has a default for each.
+const fakes = (rt) => ({ stop: rt.stop, canPlay: rt.canPlay, startStream: rt.startStream });
+
 async function cmdSpeak(cfg, flags, rt) {
   const text = await readStdin();
-  const r = await speak({ text, lang: flags.lang, cfg: withOverrides(cfg, flags), providers: rt.providers, play: rt.play, markSpoke: !flags.auto });
+  const r = await speak({ text, lang: flags.lang, cfg: withOverrides(cfg, flags), providers: rt.providers, play: rt.play, markSpoke: !flags.auto, ...fakes(rt) });
   report(cfg.language !== "auto" ? cfg.language : flags.lang, r);
 }
 
@@ -158,7 +163,7 @@ async function cmdRepeat(cfg, rt) {
 
 async function cmdTest(cfg, flags, rt) {
   const lang = langOf(cfg, flags);
-  const r = await speak({ text: t(lang, "test_phrase"), lang, cfg: withOverrides(cfg, flags), providers: rt.providers, play: rt.play });
+  const r = await speak({ text: t(lang, "test_phrase"), lang, cfg: withOverrides(cfg, flags), providers: rt.providers, play: rt.play, ...fakes(rt) });
   report(lang, r);
 }
 

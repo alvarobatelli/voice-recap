@@ -1,10 +1,17 @@
 // A long text with a local voice: part 1 is made by speak(), the rest by a detached runner that
 // plays each part as soon as the one before it ends. runStream is the pipeline and touches no
 // file and no process: everything goes through `deps`, so it is tested with fakes.
-import { withTimeout } from "./deadline.mjs";
-import { home } from "./config.mjs";
-import { joinWavs } from "./wav.mjs";
+import { spawn as nodeSpawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { home } from "./config.mjs";
+import { withTimeout } from "./deadline.mjs";
+import { playingFile, stop as realStop } from "./play.mjs";
+import { joinWavs } from "./wav.mjs";
+
+const RUNNER = fileURLToPath(new URL("./stream-runner.mjs", import.meta.url));
 
 // A text longer than this is made in parts that start playing early (local voices only).
 export const STREAM_MIN_CHARS = 300;
@@ -15,6 +22,47 @@ export const localNextMs = (chars) => Math.min(15000 + 150 * chars, 240000);
 
 // Why the last speech stopped part-way; shown once by the next speak, repeat or test.
 export const streamNoteFile = (store = "recaps") => join(home(), store, "stream-note.json");
+
+// Reads the note and deletes it, so it is shown once. A file that is not a note is just deleted.
+export function takeStreamNote(store = "recaps") {
+  const file = streamNoteFile(store);
+  let raw;
+  try { raw = readFileSync(file, "utf8"); } catch { return null; }
+  rmSync(file, { force: true });
+  try {
+    const n = JSON.parse(raw);
+    if (Number.isInteger(n?.part) && Number.isInteger(n?.parts)) return { part: n.part, parts: n.parts, detail: typeof n.detail === "string" ? n.detail : "" };
+  } catch { /* a broken note is dropped */ }
+  return null;
+}
+
+// Starts the runner for the rest of a speech, detached from the agent, and records it in
+// playing.json like play() does, so stop() reaches it. The job (the text) goes through a private
+// temp file that the runner deletes at once, never through the command line.
+export function realStartStream(job, { spawn = nodeSpawn, stopFn = realStop } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "voice-recap-job-"));
+  try {
+    const jobFile = join(dir, "job.json");
+    writeFileSync(jobFile, JSON.stringify(job), { mode: 0o600 });
+    stopFn(); // a speech another session started while part 1 was made must not overlap this one
+    const child = spawn(process.execPath, [RUNNER, jobFile], {
+      detached: true, stdio: "ignore", windowsHide: true,
+      env: { ...process.env, VOICE_RECAP_HOME: home() },
+    });
+    child.on?.("error", () => {});
+    child.unref?.();
+    if (!Number.isInteger(child.pid)) throw new Error("could not start the player process");
+    const runner = { pid: child.pid, started: Date.now() };
+    try {
+      mkdirSync(home(), { recursive: true });
+      writeFileSync(playingFile(), JSON.stringify(runner));
+    } catch { /* it still plays; stop just cannot find it */ }
+    return runner;
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+}
 
 const NOTE_DETAIL_MAX = 200;
 const noteDetail = (e) => String(e?.detail || e?.message || e).slice(0, NOTE_DETAIL_MAX);
