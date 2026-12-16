@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-15
+
+### Added
+
+- `local-server`: speak with a voice server that already runs on your computer and follows the OpenAI `audio/speech` protocol, such as Kokoro-FastAPI. No key; the text never leaves the computer. Set the address with `config set local.url` (this computer only) and the model with `config set local.model`.
+- `local-command`: speak with a program you already have (for example a Kokoro script). The program is started once per speech and answers one JSON line per part. The command is saved by editing `config.json`, never by `config set`.
+- `config detect-local` looks for a voice server at the usual address (127.0.0.1, port 8880) and saves nothing.
+- `LOCAL_TTS_API_KEY`: an optional key for local servers that ask for one.
+
+### Changed
+
+- Local voices get a time budget of 15 s plus 100 ms per character of the whole text, up to 300 s (online voices are unchanged). Their parts are made one at a time.
+- A voice list is cached per server address.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

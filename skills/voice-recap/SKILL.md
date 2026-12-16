@@ -1,6 +1,6 @@
 ---
 name: voice-recap
-description: Use when the person asks for a spoken or audio recap of what was done ("voice recap", "read me the summary", "tell me out loud what you did", "resumo em áudio", "me fala o resumo", "resumo falado"), or a spoken recap of a past period ("voice recap of yesterday", "read me last week's summary", "me fala o resumo de ontem", "resumo falado da semana"), when a voice-recap hook message tells you to speak a recap ("This task took N min. Use the voice-recap skill now"), or when the person wants to change how voice-recap sounds or when it speaks (voice, speaking service such as MiniMax or Google, speed, key, "talk by itself after long tasks"), or asks to hear the last recap again ("say the recap again", "fala o resumo de novo"). Finishing a task is not a request for audio: never use this skill on your own. A plain text question about the past ("what did we do yesterday?", "o que fizemos ontem?") is not a request for audio: answer it in text.
+description: Use when the person asks for a spoken or audio recap of what was done ("voice recap", "read me the summary", "resumo em áudio", "me fala o resumo", "resumo falado"), or a spoken recap of a past period ("voice recap of yesterday", "me fala o resumo de ontem", "resumo falado da semana"), when a voice-recap hook message tells you to speak a recap ("This task took N min. Use the voice-recap skill now"), or when the person wants to change how voice-recap sounds or when it speaks (voice, service such as MiniMax or Google, speed, key, "talk by itself after long tasks"), or asks to hear the last recap again ("say the recap again", "fala o resumo de novo"), or wants a voice that already runs on their computer ("use my Kokoro", "use my local voice", "usa o meu Kokoro", "usa a minha voz local"). Finishing a task is not a request for audio: never use this skill on your own. A plain text question about the past ("what did we do yesterday?", "o que fizemos ontem?") is not a request for audio: answer it in text.
 allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/scripts/voice-recap.mjs" *)
 ---
 
@@ -34,7 +34,7 @@ In PowerShell pipe a here-string instead (`@'` newline text newline `'@ | node .
 
 Then show the same recap in the chat in one short line. The audio plays in the background: do not wait for it and do not run it again. `speak` also accepts `--provider <service>` and `--voice <voice>` to try something for this one recap without saving it.
 
-A text over 1,500 characters is made in parts, so give the command a time limit of 3 minutes (in Claude Code, `timeout: 180000` on the Bash call).
+A text over 1,500 characters is made in parts, so give the command a time limit of 3 minutes (in Claude Code, `timeout: 180000` on the Bash call). With a local voice (`local-server` or `local-command`, see "Local voice") give it 10 minutes instead: `timeout: 600000`. A local voice can be slow on a computer with no graphics card.
 
 ## Write the recap
 
@@ -66,10 +66,12 @@ Only when the person asked for **audio** about a past period. The history part r
 
 ## Change settings (what the person says, what you do)
 
-Voice services: `system` (the voice of the computer, default, no key), `minimax`, `google`, `gemini`, `elevenlabs`, `mistral`, `xai`. Gemini, ElevenLabs, Mistral and xAI are experimental (not tested with a real key yet).
+Voice services: `system` (the voice of the computer, default, no key), `minimax`, `google`, `gemini`, `elevenlabs`, `mistral`, `xai`. Gemini, ElevenLabs, Mistral and xAI are experimental (not tested with a real key yet). Two more run on the person's own computer, free and with no key: `local-server` and `local-command` (see "Local voice").
 
 | The person says | You do |
 |---|---|
+| "use my Kokoro" / "use my local voice" / "usa o meu Kokoro" / "usa a minha voz local" | Follow "Local voice" below. |
+| "use the Google voice again" (going back from a local voice) | `<cmd> config set provider google` (the normal voice of the computer: `system`), then `<cmd> test`. |
 | "I want the MiniMax voice" (any online service) | Follow "Add a key" below, then choose a voice and test. |
 | "which voices are there?" | `<cmd> voices --provider <service> --lang <code>`; offer two or three, voices of that language come first. |
 | "use this voice" | `<cmd> config set voices.<service>.<lang> <voice id>` then `<cmd> test --lang <code>`. |
@@ -95,6 +97,20 @@ Where to get a key: minimax https://platform.minimax.io/user-center/basic-inform
 
 If the person pastes a key into the chat anyway: do not use or repeat it. Say it is now in the chat history, so they should create a new key at the service and replace it with the steps above. Never read `keys.env` and never print environment variables.
 
+### Local voice (one that already runs on the computer)
+
+For a person who already has Kokoro or another voice running on their own computer. It is free, needs no key, works without internet, and the text never leaves the computer. You install nothing and start nothing: you only point voice-recap at what they have.
+
+1. Run `<cmd> config detect-local`. It looks only at the usual address (`127.0.0.1` port 8880, where Kokoro-FastAPI listens) and saves nothing.
+2. **Found a server:** `<cmd> config set provider local-server`. Look at the voices with `<cmd> voices --lang <code>`, let the person pick, save it with `<cmd> config set voices.local-server.<lang> <voice id>` (Kokoro: `pf_dora` for pt-BR, `af_heart` for English), then `<cmd> test --lang <code>`. A server on another port of this same computer: `<cmd> config set local.url http://localhost:<port>/v1`, and `<cmd> config set local.model <name>` if its model is not called `kokoro`. A server on another machine is refused by `config set` on purpose; only edit `config.json` for it if the person asks for it by name.
+3. **Found nothing:** ask whether their voice is a server (and at which address) or a program (and which one). A server: step 2. A program: step 4.
+4. **A program (`local-command`):** it must follow this contract. voice-recap starts it once per speech, with no shell. For each part it writes one line of JSON on the program's standard input, in UTF-8: `{"text": "...", "out": "<a .wav file>", "voice": "...", "lang": "pt-BR", "speed": 1}`. The program writes the WAV to the file in `out` and answers with one line on its standard output: `ok`, or `error: <reason>`. Other lines are ignored. When its input closes, it ends. On Windows point to the program itself (`python.exe`), never to a `.bat` or `.cmd` file.
+   - Show the person the exact `local.command` you are about to save: a list whose first item is the full path of the program and whose other items are its arguments (for example `["<full path of the program>", "<full path of the adapter script>"]`). Say what it will run, and ask for a clear yes. Only after a clear yes, edit `config.json` in the settings folder (`.voice-recap` in the home folder) and add `"local": { "command": [ ... ] }`, keeping the other fields. Never save this command without that yes, and never through `config set`: it refuses on purpose, because the command is a program that will run.
+   - Then `<cmd> config set provider local-command`, save the voice the program expects with `<cmd> config set voices.local-command.<lang> <voice id>` if it needs one, and `<cmd> test --lang <code>`.
+5. With a local voice, always run `speak` with a Bash timeout of 600000 ms.
+6. Going back: "use the Google voice again" is `<cmd> config set provider google`; the normal voice is `<cmd> config set provider system`.
+7. If a local voice does not answer, the computer's voice speaks instead and a note says why. Check the server or the program is running, and `<cmd> config detect-local` again.
+
 ## When something fails
 
 There are two cases. **A failure** prints a plain sentence and exits with code 1. **A fall back** exits with code 0: the online service failed but the computer's voice spoke instead, and notes follow the first line (what went wrong, what was used instead). A success with notes is not a plain success: always pass the notes on to the person, in your own plain words, and fix the cause the same way. In both cases include the recap text in the chat. The sentences below tell you what to do:
@@ -109,6 +125,7 @@ There are two cases. **A failure** prints a plain sentence and exits with code 1
 | no voice installed (Linux) | Install `espeak-ng` (for example `sudo apt install espeak-ng`). |
 | a voice service says it is switched off or needs billing (Google) | Not a key problem: tell the person to turn on the Text-to-Speech API and billing in their Google Cloud project (the message has the link); do not replace the key. |
 | the service is busy ("too many requests") | Say to wait a minute and try again; it is not a credit problem. |
+| the local voice program is not set up right / did not answer (`local-server`, `local-command`) | `<cmd> config detect-local`; check the server or the program is running and the saved command is right ("Local voice"); if it cannot be fixed now, `<cmd> config set provider system`. |
 | setting not valid / not understood | `<cmd> config show`, then fix it with `config set`. |
 | "Something went wrong" | An error nobody expected. Run `<cmd> test --provider system`: if that works, go back to the computer voice with `config set provider system` and give the recap as text; if it also fails, give the recap as text only and tell the person plainly that the audio is not working. |
 | `node: command not found` | Voice-recap needs Node.js 18 or newer (nodejs.org). Say so and give the recap as text only. |
