@@ -1,6 +1,6 @@
 // Errors shared by every provider.
 
-// kind: "no_key" | "auth" | "quota" | "rate_limit" | "google_setup" | "network" | "timeout" | "bad_response"
+// kind: "no_key" | "auth" | "quota" | "rate_limit" | "google_setup" | "local_setup" | "network" | "timeout" | "bad_response"
 // provider: the id of the service that failed; set by whoever called it (see tagProvider).
 export class ProviderError extends Error {
   constructor(kind, detail = "") {
