@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { playerCommand, hasPlayer, play, stop, NoPlayerError } from "../skills/voice-recap/scripts/lib/play.mjs";
+import { playerCommand, hasPlayer, play, stop, killTree, NoPlayerError } from "../skills/voice-recap/scripts/lib/play.mjs";
 import { tmpHome, cleanup, withEnv } from "./helpers.mjs";
 
 test("playerCommand win32 keeps the path out of the command line", () => {
@@ -116,4 +116,35 @@ test("hasPlayer: always on windows and mac, on linux only when a player exists",
   assert.equal(hasPlayer("darwin", () => false), true);
   assert.equal(hasPlayer("linux", () => false), false);
   assert.equal(hasPlayer("linux", (b) => b === "aplay"), true);
+});
+
+// taskkill /T /F ends the process it was asked for and then exits 128 or 255 when something else in
+// the tree was already gone or could not be ended (seen on every Windows CI run). That is a stop.
+test("killTree on Windows: taskkill exit 0 is stopped", () => {
+  const calls = [];
+  const run = (cmd, args) => { calls.push([cmd, args]); return { status: 0 }; };
+  assert.equal(killTree(77, { platform: "win32", run, alive: () => assert.fail("not needed"), wait() {} }), true);
+  assert.deepEqual(calls[0], ["taskkill", ["/PID", "77", "/T", "/F", "/FI", "IMAGENAME eq node.exe"]]);
+});
+
+test("killTree on Windows: a non-zero exit is still stopped when the process is gone", () => {
+  for (const status of [128, 255, 1]) {
+    let polls = 0;
+    const alive = () => ++polls < 3; // gone on the third look
+    assert.equal(killTree(77, { platform: "win32", run: () => ({ status }), alive, wait() {} }), true, `exit ${status}`);
+  }
+});
+
+test("killTree on Windows: a non-zero exit with the process still running is not stopped", () => {
+  let waited = 0;
+  assert.equal(killTree(77, { platform: "win32", run: () => ({ status: 128 }), alive: () => true, wait: () => { waited++; } }), false);
+  assert.ok(waited > 0 && waited <= 40, "it waits a little, then gives up");
+});
+
+test("killTree elsewhere signals the process group, then the process", () => {
+  const sent = [];
+  const kill = (id, sig) => { sent.push([id, sig]); if (id < 0) throw new Error("ESRCH"); };
+  assert.equal(killTree(9, { platform: "linux", kill }), true);
+  assert.deepEqual(sent, [[-9, "SIGTERM"], [9, "SIGTERM"]]);
+  assert.equal(killTree(9, { platform: "linux", kill: () => { throw new Error("ESRCH"); } }), false);
 });

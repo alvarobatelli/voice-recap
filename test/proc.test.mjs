@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  inspectCommand, inspectProcess, isSameProcess, parseProcessInfo,
+  INSPECT_TIMEOUT_MS, inspectCommand, inspectProcess, isSameProcess, parseProcessInfo,
 } from "../skills/voice-recap/scripts/lib/proc.mjs";
 
 test("Windows: the pid travels in an environment variable and the script is encoded", () => {
@@ -71,4 +71,8 @@ test("Linux: the program name is the executable, never the thread name Node 24 g
   assert.equal(inspectProcess(7, { platform: "linux", run: () => ({ status: 0, stdout: ps }), readExe: noProc }).name, "MainThread", "no /proc: what ps said");
   const mac = inspectProcess(7, { platform: "darwin", run: () => ({ status: 0, stdout: " Tue Dec  5 03:04:05 2026 /usr/local/bin/node\n" }), readExe: () => assert.fail("macOS has no /proc") });
   assert.equal(mac.name, "node");
+});
+
+test("the process lookup waits long enough for a cold PowerShell on a busy computer", () => {
+  assert.ok(INSPECT_TIMEOUT_MS >= 20000, "5 s was not enough on Windows CI: stop() did nothing");
 });

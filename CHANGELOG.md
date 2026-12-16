@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - On Linux with Node 24, "stop" (and the check that a speech is still playing) did nothing: Node 24 names its main thread "MainThread" and `ps` reports that name, so the audio process was not recognised. The program name now comes from `/proc/<pid>/exe`.
+- On Windows, "stop" could report that nothing was stopped when the audio had been stopped (`taskkill` exits non-zero when a process in the tree has already ended), and could do nothing at all on a slow or busy computer (the 5 s limit for looking up the audio process was too short for a cold PowerShell). A stop now counts when the process is gone, and the lookup waits up to 30 s.
 
 ## [0.5.0] - 2026-12-15
 

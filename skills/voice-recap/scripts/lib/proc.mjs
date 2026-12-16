@@ -41,8 +41,11 @@ export function parseProcessInfo(platform, out) {
   return { name: baseName(m[7]), startedAt };
 }
 
+// Windows starts PowerShell cold for this: 0.3 s when idle, over 5 s on a busy or scanned machine
+// (seen on CI). A timeout reads as "cannot tell" and the audio would not be stopped, so it is long.
+export const INSPECT_TIMEOUT_MS = 30000;
 const defaultRun = (spec) => spawnSync(spec.cmd, spec.args, {
-  env: { ...process.env, ...spec.env }, encoding: "utf8", windowsHide: true, timeout: 5000,
+  env: { ...process.env, ...spec.env }, encoding: "utf8", windowsHide: true, timeout: INSPECT_TIMEOUT_MS,
 });
 
 // Linux: the "comm" that ps prints is the name of the main THREAD, and Node 24 names it

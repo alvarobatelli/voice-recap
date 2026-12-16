@@ -44,13 +44,27 @@ export function hasPlayer(platform = process.platform, has = hasBin) {
   return playerCommand(platform, "x.wav", has) !== null;
 }
 
-function defaultKill(pid) {
-  if (process.platform === "win32") {
-    return spawnSync("taskkill", ["/PID", String(pid), "/T", "/F", "/FI", "IMAGENAME eq node.exe"], { windowsHide: true, stdio: "ignore" }).status === 0;
+const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+
+// Ends the process and everything under it. taskkill /T /F ends the process it was asked for and
+// then exits 128 or 255 when something else in the tree was already gone or could not be ended,
+// so on Windows "stopped" means the process is gone, whatever the exit code says.
+export function killTree(pid, { platform = process.platform, run = spawnSync, kill = process.kill.bind(process), alive = isAlive, wait = sleepMs } = {}) {
+  if (platform === "win32") {
+    const r = run("taskkill", ["/PID", String(pid), "/T", "/F", "/FI", "IMAGENAME eq node.exe"], { windowsHide: true, stdio: "ignore" });
+    if (r.status === 0) return true;
+    for (let i = 0; i < 40; i++) { // up to 2 s for the system to finish ending it
+      if (!alive(pid)) return true;
+      wait(50);
+    }
+    return false;
   }
-  try { process.kill(-pid, "SIGTERM"); return true; } catch { /* not a group leader */ }
-  try { process.kill(pid, "SIGTERM"); return true; } catch { return false; }
+  try { kill(-pid, "SIGTERM"); return true; } catch { /* not a group leader */ }
+  try { kill(pid, "SIGTERM"); return true; } catch { return false; }
 }
+
+const defaultKill = (pid) => killTree(pid);
 
 // Pids are reused by the system. Only a node process that began when we recorded the audio is
 // stopped; anything else (or a process we cannot identify) is left alone.
