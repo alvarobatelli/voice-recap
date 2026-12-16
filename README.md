@@ -104,10 +104,11 @@ If you use a paid voice, each automatic recap is charged like any other recap. U
 | ElevenLabs | experimental | small, about 20 to 40 recaps a month | Best audio quality. |
 | Mistral | experimental | no | The cheapest paid option, under US$0.01 per recap. |
 | xAI | experimental | not confirmed | Inexpensive. |
+| Local voice (Kokoro and others) | new in 0.5.0 | free, no key | Runs on your computer, works offline, the text never leaves it. See "Already running Kokoro or another local voice?". |
 
 Prices and free plans change: check each service's page. **Experimental** means it was built from the service's documentation and tested without internet, but not yet with a real key; if it fails, voice-recap falls back to your computer's voice.
 
-**Privacy.** With any service other than your computer's voice, the recap text is sent to that service. The skill tells the agent to leave out names, e-mails, document numbers and secrets. Every recap is also saved as an audio file on your own computer, in the folder `.voice-recap/recaps` inside your user folder; the last 20 are kept, so what your agent said stays on your disk. To delete them, delete that `recaps` folder. To keep fewer, tell your agent: "keep only 1 recording".
+**Privacy.** With any service other than your computer's voice or a local voice, the recap text is sent to that service. The skill tells the agent to leave out names, e-mails, document numbers and secrets. Every recap is also saved as an audio file on your own computer, in the folder `.voice-recap/recaps` inside your user folder; the last 20 are kept, so what your agent said stays on your disk. To delete them, delete that `recaps` folder. To keep fewer, tell your agent: "keep only 1 recording".
 
 ## If something does not work
 
@@ -169,6 +170,80 @@ Unknown options are refused with a message, never ignored.
 **Unconfirmed details.** The Gemini voice id and the ElevenLabs speed range (0.7 to 1.2 is an assumption) are not confirmed against a live key.
 
 **Tests and CI.** `node --test` (no packages to install, no network). GitHub Actions runs it on Windows and Linux with Node 18, 20, 22 and 24 on every push and pull request. The macOS check (Node 22) runs only when started by hand. Node 18 prints a "fetch is experimental" warning on its own; voice-recap silences that one line.
+
+## Already running Kokoro or another local voice?
+
+If you already have a voice running on your own computer, voice-recap can use it. It is free, needs no key, works offline (no internet needed) and the text never leaves your computer. This works with Kokoro and with any other local text-to-speech (local TTS) that can make a sound file, such as Piper.
+
+**Option A: a server (the easy way).** Many local voices run as a small server on your computer. For Kokoro, one command starts it (Docker needed; use the `-gpu` image with `--gpus all` if you have an Nvidia card):
+
+```bash
+docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+```
+
+Then tell your agent: **"use my Kokoro"**. It looks for the server by itself (`config detect-local`), switches the provider to `local-server`, asks which voice you like (for example `pf_dora` in Portuguese) and plays a test. Any local server that speaks the same language as OpenAI's voice API works; the default address is `http://127.0.0.1:8880/v1`.
+
+**Option B: your own script.** If you have the Python package `kokoro-onnx` (the model file `.onnx` and the voices file `.bin`), save this small adapter as `kokoro_adapter.py`:
+
+```python
+"""voice-recap adapter for the kokoro-onnx package.
+
+Usage: python kokoro_adapter.py <model.onnx> <voices.bin>
+Reads one JSON request per line on stdin, writes a WAV file, answers "ok".
+"""
+import json
+import sys
+import wave
+
+import numpy as np
+from kokoro_onnx import Kokoro
+
+kokoro = Kokoro(sys.argv[1], sys.argv[2])  # loaded once
+
+
+def say(text):
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
+for raw in sys.stdin.buffer:
+    try:
+        req = json.loads(raw.decode("utf-8"))
+        samples, rate = kokoro.create(
+            req["text"],
+            voice=req.get("voice") or "af_heart",
+            speed=float(req.get("speed") or 1.0),
+            lang=(req.get("lang") or "en-us").lower(),
+        )
+        pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
+        with wave.open(req["out"], "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(rate)
+            wav.writeframes(pcm.tobytes())
+        say("ok")
+    except Exception as exc:
+        say("error: " + str(exc).replace("\n", " ")[:300])
+```
+
+Then ask your agent to use it. It shows you the exact command and waits for your yes before writing it into `config.json` (the `.voice-recap` folder in your user folder), like this:
+
+```json
+{
+  "provider": "local-command",
+  "local": {
+    "command": ["/path/to/python", "/path/to/kokoro_adapter.py", "/path/to/model.onnx", "/path/to/voices.bin"]
+  }
+}
+```
+
+Use the full path of `python` itself (`python.exe` on Windows). `.bat` and `.cmd` files are refused on Windows. Then pick a voice, for example `voices.local-command.pt-BR pf_dora`.
+
+**Another voice (Piper, your own tool)?** Any program works if it follows three rules. voice-recap starts it once per speech and, for each part of the text, writes one line of JSON to its standard input: `{"text": "...", "out": "/path/file.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. The program writes a WAV file at `out` and prints one line: `ok` (or `error: <reason>`). When its input closes, it exits.
+
+**Server with a key.** If your local server asks for a key, put it in `LOCAL_TTS_API_KEY` (same way as the other keys: file `keys.env` or an environment variable). Most local servers do not need one.
+
+**Known limit (0.5.0).** With a local voice, the speech starts only after the whole text is made. On a computer without a graphics card, a 2-minute text can take about a minute and a half to be ready. Starting to play sooner is planned for 0.5.1. To go back, say "use the Google voice again" (or any other provider).
 
 ## Works great with tell-me-out-loud
 
