@@ -369,3 +369,20 @@ test("speak prints started_streaming for a long local text, and played for a sho
   assert.equal(short.stdout.split("\n")[0], t("en", "played", { chars: 15, provider: "local-server", voice: "default" }));
   cleanup(h);
 });
+
+test("repeat prints still_speaking during a stream, and plays after it is over", () => {
+  const h = tmpHome();
+  writeFileSync(join(h, "config.json"), JSON.stringify({ provider: "local-server" }));
+  assert.equal(run(h, ["speak", "--lang", "en"], { input: longText, env: STREAM_ENV }).status, 0);
+  const during = run(h, ["repeat"], { env: STREAM_ENV });
+  assert.equal(during.status, 0, during.stderr);
+  assert.equal(during.stdout.trim(), t("en", "still_speaking"));
+  // the same speech after the runner is gone (the fake looks for pid 7 only): "stop" ended it
+  const last = JSON.parse(readFileSync(join(h, "recaps", "last.json"), "utf8"));
+  writeFileSync(join(h, "recaps", "last.json"), JSON.stringify({ ...last, runner: { pid: 8, started: 1000 } }));
+  writeFileSync(join(h, "recaps", "stream-note.json"), JSON.stringify({ part: 2, parts: 4, detail: "the local server did not answer" }));
+  const after = run(h, ["repeat"], { env: STREAM_ENV });
+  assert.equal(after.status, 0, after.stderr);
+  assert.deepEqual(after.stdout.trim().split("\n"), [t("en", "repeated"), t("en", "stream_stopped", { part: 2, parts: 4, detail: "the local server did not answer" })]);
+  cleanup(h);
+});

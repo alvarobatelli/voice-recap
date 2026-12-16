@@ -373,7 +373,7 @@ test("repeat plays the last request again without synthesis", async () => {
     const r = await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem(calls) }, play: rec, now: 1000 });
     rmSync(spokeFile());
     const again = await repeat({ play: rec, now: 5000 });
-    assert.deepEqual(again, { played: true, file: r.file });
+    assert.deepEqual(again, { played: true, file: r.file, notes: [] });
     assert.deepEqual(plays, [r.file, r.file]);
     assert.equal(calls.length, 1, "no new synthesis");
     assert.deepEqual(JSON.parse(readFileSync(spokeFile(), "utf8")), { at: 5000 });
@@ -385,7 +385,7 @@ test("repeat with no sound player says so and writes no spoke.json", async () =>
     const r = await speak({ text: "Hello", lang: "en", cfg: cfg(), providers: { system: fakeSystem() }, play });
     rmSync(spokeFile());
     const again = await repeat({ play: async () => { throw new NoPlayerError(); } });
-    assert.deepEqual(again, { played: false, file: r.file });
+    assert.deepEqual(again, { played: false, file: r.file, notes: [] });
     assert.equal(existsSync(spokeFile()), false);
   });
 });
@@ -755,5 +755,61 @@ test("a stream note is shown once, and a refused text does not eat it", async ()
     const third = await speak({ ...base, text: "Done." });
     assert.deepEqual(third.notes, [], "a broken note is just deleted");
     assert.equal(existsSync(noteFile), false);
+  });
+});
+
+// ---- repeat during and after a stream ----
+
+function streamedHome(h, last = {}) {
+  mkdirSync(noStore(h), { recursive: true });
+  const file = join(noStore(h), "speech.wav");
+  writeFileSync(file, wav());
+  writeFileSync(lastFile("recaps"), JSON.stringify({ file, at: NOW, speechId: "s1", inProgress: true, runner: { pid: 7, started: NOW }, ...last }));
+  return file;
+}
+const running = () => ({ name: "node", startedAt: NOW });
+
+test("repeat says still speaking while the stream runs", async () => {
+  await inHome(async (h) => {
+    streamedHome(h);
+    const plays = [];
+    await assert.rejects(repeat({ play: async (f) => { plays.push(f); }, inspect: running }), (e) => e instanceof SpeakError && e.msgKey === "still_speaking");
+    assert.deepEqual(plays, []);
+    await assert.rejects(repeat({ play, inspect: () => ({ name: "node", startedAt: NOW + 3600000 }) }).then(() => { throw new Error("played"); }), /played/, "a pid reused later by another program is not the stream");
+  });
+});
+
+test("repeat after stop plays what was made", async () => {
+  await inHome(async (h) => {
+    const file = streamedHome(h);
+    const plays = [];
+    const r = await repeat({ play: async (f) => { plays.push(f); }, inspect: () => null, now: NOW });
+    assert.deepEqual(plays, [file]);
+    assert.equal(r.played, true);
+    assert.deepEqual(r.notes, []);
+    assert.ok(existsSync(spokeFile()));
+  });
+});
+
+test("repeat of a finished speech plays it without asking the system about a process", async () => {
+  await inHome(async (h) => {
+    const file = streamedHome(h, { inProgress: false });
+    const plays = [];
+    await repeat({ play: async (f) => { plays.push(f); }, inspect: () => assert.fail("a speech that ended has no process to look for") });
+    assert.deepEqual(plays, [file]);
+  });
+});
+
+test("repeat shows the stream note once, and a still-speaking answer keeps it", async () => {
+  await inHome(async (h) => {
+    streamedHome(h);
+    const noteFile = join(noStore(h), "stream-note.json");
+    writeFileSync(noteFile, JSON.stringify({ speechId: "s1", part: 3, parts: 5, detail: "the local server did not answer" }));
+    await assert.rejects(repeat({ play, inspect: running }), (e) => e.msgKey === "still_speaking");
+    assert.ok(existsSync(noteFile));
+    const first = await repeat({ play, inspect: () => null, lang: "pt-BR" });
+    assert.deepEqual(first.notes, [t("pt-BR", "stream_stopped", { part: 3, parts: 5, detail: "the local server did not answer" })]);
+    assert.equal(existsSync(noteFile), false);
+    assert.deepEqual((await repeat({ play, inspect: () => null })).notes, []);
   });
 });

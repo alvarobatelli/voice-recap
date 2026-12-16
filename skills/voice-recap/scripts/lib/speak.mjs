@@ -12,6 +12,7 @@ import { ensureHome, getKey, home, spokeFile } from "./config.mjs";
 import { asProviderError, budget, withTimeout } from "./deadline.mjs";
 import { t } from "./i18n.mjs";
 import { NoPlayerError, hasPlayer, play as realPlay, stop as realStop } from "./play.mjs";
+import { inspectProcess, isSameProcess } from "./proc.mjs";
 import { listVoicesCached, resolveVoice } from "./voices.mjs";
 import { splitGrowing, splitText } from "./split.mjs";
 import { STREAM_MIN_CHARS, localFirstMs, realStartStream, takeStreamNote } from "./stream.mjs";
@@ -228,16 +229,24 @@ function beginStream({ startStream, store, now, notes, msgLang, parts, file, kee
 }
 
 // Plays the file of the last request again (last.json of the store). No synthesis, no cost.
-export async function repeat({ store = "recaps", play = realPlay, now = Date.now() } = {}) {
-  let file;
-  try { file = JSON.parse(readFileSync(lastFile(store), "utf8")).file; } catch { file = null; }
+// After a "stop" in the middle of a long speech the file holds every part that was made. While the
+// speech still runs it is not played a second time: SpeakError("still_speaking").
+export async function repeat({ store = "recaps", play = realPlay, now = Date.now(), inspect = inspectProcess, lang = "en" } = {}) {
+  let last;
+  try { last = JSON.parse(readFileSync(lastFile(store), "utf8")); } catch { last = null; }
+  const file = last?.file;
   if (typeof file !== "string" || !existsSync(file)) throw new SpeakError("nothing_to_repeat");
+  const runner = last.runner;
+  if (last.inProgress === true && Number.isInteger(runner?.pid) && Number.isFinite(runner?.started)
+    && isSameProcess(runner, inspect(runner.pid))) throw new SpeakError("still_speaking");
+  const stopped = takeStreamNote(store); // why the last speech stopped part-way: shown once
+  const notes = stopped ? [t(lang, "stream_stopped", stopped)] : [];
   try {
     await play(file);
   } catch (e) {
     if (!(e instanceof NoPlayerError)) throw e;
-    return { played: false, file };
+    return { played: false, file, notes };
   }
   writeFileSync(spokeFile(), JSON.stringify({ at: now }));
-  return { played: true, file };
+  return { played: true, file, notes };
 }

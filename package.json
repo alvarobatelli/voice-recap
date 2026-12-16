@@ -1,6 +1,6 @@
 {
   "name": "voice-recap",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Speaks a short recap when your coding agent finishes a long task, with the system voice or an online voice of your choice.",
   "type": "module",
   "license": "MIT",

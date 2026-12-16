@@ -1,7 +1,7 @@
 {
   "name": "voice-recap",
   "description": "Speaks a short recap when your coding agent finishes a long task, so you can step away. Also any time you ask.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "author": { "name": "alvarobatelli" },
   "license": "MIT",
   "keywords": ["voice", "tts", "audio", "recap", "accessibility"]

@@ -153,12 +153,13 @@ async function cmdRepeat(cfg, rt) {
   const lang = cfg.language !== "auto" ? cfg.language : "en";
   let r;
   try {
-    r = await repeat({ play: rt.play });
+    r = await repeat({ play: rt.play, inspect: rt.inspect, lang });
   } catch (e) {
-    if (e instanceof SpeakError && e.msgKey === "nothing_to_repeat") return out(t(lang, "nothing_to_repeat"));
+    if (e instanceof SpeakError && (e.msgKey === "nothing_to_repeat" || e.msgKey === "still_speaking")) return out(t(lang, e.msgKey));
     throw e;
   }
   out(t(lang, r.played ? "repeated" : "no_player", { file: r.file }));
+  for (const n of r.notes) out(n);
 }
 
 async function cmdTest(cfg, flags, rt) {

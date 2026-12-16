@@ -147,11 +147,11 @@ Use o caminho completo do próprio `python` (`python.exe` no Windows). Arquivos 
 
 ### Outras vozes locais
 
-**Outra voz (Piper, uma ferramenta sua)?** Qualquer programa serve se seguir três regras. O voice-recap o inicia uma vez por fala e, para cada trecho do texto, escreve uma linha de JSON na entrada padrão dele: `{"text": "...", "out": "/caminho/arquivo.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. O programa grava um arquivo WAV em `out` e imprime uma linha: `ok` (ou `error: <motivo>`). Quando a entrada fecha, ele termina.
+**Outra voz (Piper, uma ferramenta sua)?** Qualquer programa serve se seguir três regras. O voice-recap o inicia uma vez por fala (um texto longo o inicia uma segunda vez, para o resto) e, para cada trecho do texto, escreve uma linha de JSON na entrada padrão dele: `{"text": "...", "out": "/caminho/arquivo.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. O programa grava um arquivo WAV em `out` e imprime uma linha: `ok` (ou `error: <motivo>`). Quando a entrada fecha, ele termina.
 
 **Servidor com chave.** Se o seu servidor local pede chave, coloque-a em `LOCAL_TTS_API_KEY` (do mesmo jeito das outras chaves: arquivo `keys.env` ou variável de ambiente). A maioria dos servidores locais não pede.
 
-**Limite conhecido (0.5.0).** Com voz local, a fala só começa depois que o texto inteiro é gerado. Num computador sem placa de vídeo, um texto de 2 minutos pode levar cerca de um minuto e meio para ficar pronto. Começar a tocar mais cedo está previsto para a 0.5.1. Para voltar, diga "volta para a voz do Google" (ou de outro provedor).
+**Textos longos (0.5.1).** Com voz local, um texto longo começa a ser falado quando a primeira parte fica pronta (uns 15 a 45 segundos num notebook sem placa de vídeo), e o resto é gerado enquanto toca. Pode haver uma pausa curta entre as partes quando o computador gera a voz mais devagar do que ela fala, e com um programa (não um servidor) mais alguns segundos depois da primeira parte, porque o programa começa de novo para o resto. Duas falas ao mesmo tempo dividem a mesma voz local, então a segunda pode cair para a voz do computador. Para voltar, diga "volta para a voz do Google" (ou de outro provedor).
 
 ## Usar uma voz melhor (colocar uma chave)
 
