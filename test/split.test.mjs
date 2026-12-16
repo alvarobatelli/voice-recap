@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { splitText, PART_CHARS } from "../skills/voice-recap/scripts/lib/split.mjs";
+import { splitText, splitGrowing, PART_CHARS } from "../skills/voice-recap/scripts/lib/split.mjs";
 
 const collapse = (s) => s.replace(/\s+/g, " ").trim();
 
@@ -52,4 +52,32 @@ test("a text with no punctuation at all never makes a part over the limit", () =
 test("empty text", () => {
   assert.deepEqual(splitText("   "), []);
   assert.deepEqual(splitText(""), []);
+});
+
+test("splitGrowing keeps a short text whole", () => {
+  const text = ("Short sentence here. ".repeat(14)).trim();
+  assert.ok(text.length <= 300 && text.length > 250);
+  assert.deepEqual(splitGrowing(`  ${text}  `), [text]);
+  assert.deepEqual(splitGrowing("   "), []);
+});
+
+test("splitGrowing grows parts up to the cap", () => {
+  const sentence = "w".repeat(58) + "."; // 59 characters, 60 with the space
+  const text = Array.from({ length: 100 }, () => sentence).join(" ");
+  assert.equal(text.length, 5999);
+  const parts = splitGrowing(text);
+  assert.ok(parts.length > 4);
+  assert.ok(parts[0].length <= 300);
+  for (let i = 1; i < parts.length; i++) {
+    assert.ok(parts[i].length <= Math.min(1500, Math.floor(300 * 1.25 ** i)), `part ${i}`);
+  }
+  for (const p of parts) assert.ok(p.length > 0 && p === p.trim());
+  assert.deepEqual(parts.join(" ").split(/\s+/), text.split(/\s+/));
+});
+
+test("splitGrowing cuts at sentence ends", () => {
+  const text = Array.from({ length: 30 }, () => "a".repeat(99) + ".").join(" ");
+  const parts = splitGrowing(text);
+  assert.ok(parts.length > 2);
+  for (const p of parts.slice(0, -1)) assert.ok(p.endsWith("."), p.slice(-5));
 });
