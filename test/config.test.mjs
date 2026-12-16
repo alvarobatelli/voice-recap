@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   home, loadConfig, saveConfig, setField, getKey, ConfigError, DEFAULTS, KEY_ENV,
-  parseKeysEnv, readKeysFile, ensureHome,
+  parseKeysEnv, readKeysFile, ensureHome, DEFAULT_LOCAL, LOCAL_PROVIDERS, PROVIDER_IDS, isLoopbackUrl,
 } from "../skills/voice-recap/scripts/lib/config.mjs";
 import { tmpHome, cleanup, withEnv, NO_KEYS } from "./helpers.mjs";
 
@@ -194,6 +194,126 @@ test("loadConfig sends every invalid field back to its default", () => {
   withEnv({ VOICE_RECAP_HOME: h }, () => {
     const cfg = loadConfig();
     assert.deepEqual([cfg.mode, cfg.auto_after_minutes, cfg.keep_audio, cfg.speed, cfg.language, cfg.provider, cfg.style], ["auto", 7, 3, 1.5, "pt-BR", "minimax", "calm"]);
+  });
+  cleanup(h);
+});
+
+const ABS = process.execPath;
+const writeCfg = (h, obj) => writeFileSync(join(h, "config.json"), JSON.stringify(obj));
+
+test("local defaults are filled on load", () => {
+  const h = tmpHome();
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    assert.deepEqual(loadConfig().local, { url: "http://127.0.0.1:8880/v1", model: "kokoro", command: null });
+    assert.deepEqual({ ...DEFAULT_LOCAL }, { url: "http://127.0.0.1:8880/v1", model: "kokoro", command: null });
+  });
+  writeCfg(h, { provider: "system" });
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    assert.deepEqual(loadConfig().local, { ...DEFAULT_LOCAL });
+  });
+  cleanup(h);
+});
+
+test("local block survives a set of another field", () => {
+  const h = tmpHome();
+  writeCfg(h, { local: { url: "http://localhost:9000/v1", model: "my-model", command: [ABS, "x.py"] } });
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    const cfg = setField(loadConfig(), "provider", "local-command");
+    saveConfig(cfg);
+    const again = loadConfig();
+    assert.equal(again.provider, "local-command");
+    assert.deepEqual(again.local, { url: "http://localhost:9000/v1", model: "my-model", command: [ABS, "x.py"] });
+    const onDisk = JSON.parse(readFileSync(join(h, "config.json"), "utf8"));
+    assert.deepEqual(onDisk.local.command, [ABS, "x.py"]);
+  });
+  cleanup(h);
+});
+
+test("a saved config without a command has no command key on disk", () => {
+  const h = tmpHome();
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    saveConfig(loadConfig());
+    const onDisk = JSON.parse(readFileSync(join(h, "config.json"), "utf8"));
+    assert.deepEqual(onDisk.local, { url: "http://127.0.0.1:8880/v1", model: "kokoro" });
+  });
+  cleanup(h);
+});
+
+test("bad local fields go back to defaults", () => {
+  const h = tmpHome();
+  const load = (local) => { writeCfg(h, { local }); return withEnv({ VOICE_RECAP_HOME: h }, () => loadConfig().local); };
+  assert.deepEqual(load({ command: ["relative/python", "x.py"] }), { ...DEFAULT_LOCAL });
+  assert.deepEqual(load({ command: "python x.py" }), { ...DEFAULT_LOCAL });
+  assert.deepEqual(load({ command: [] }), { ...DEFAULT_LOCAL });
+  assert.deepEqual(load({ command: [ABS, ""] }), { ...DEFAULT_LOCAL });
+  assert.deepEqual(load({ command: [ABS, "a\nb"] }), { ...DEFAULT_LOCAL });
+  assert.deepEqual(load({ command: Array.from({ length: 21 }, () => ABS) }), { ...DEFAULT_LOCAL });
+  assert.equal(load({ url: "ftp://127.0.0.1/v1" }).url, DEFAULT_LOCAL.url);
+  assert.equal(load({ url: "not a url" }).url, DEFAULT_LOCAL.url);
+  assert.equal(load({ model: 5 }).model, "kokoro");
+  assert.equal(load({ model: "" }).model, "kokoro");
+  assert.equal(load({ model: "a\nb" }).model, "kokoro");
+  assert.deepEqual(load("nope"), { ...DEFAULT_LOCAL });
+  // a remote address written by hand is allowed (only "config set" refuses it)
+  assert.equal(load({ url: "http://192.168.0.5:8880/v1" }).url, "http://192.168.0.5:8880/v1");
+  cleanup(h);
+});
+
+test("local.url accepts only loopback", () => {
+  const cfg = { ...DEFAULTS, voices: {}, local: { ...DEFAULT_LOCAL } };
+  assert.equal(setField(cfg, "local.url", "http://127.0.0.1:8880/v1").local.url, "http://127.0.0.1:8880/v1");
+  assert.equal(setField(cfg, "local.url", "http://localhost:9000/v1").local.url, "http://localhost:9000/v1");
+  assert.equal(setField(cfg, "local.url", "https://[::1]:9000/v1").local.url, "https://[::1]:9000/v1");
+  for (const bad of ["http://192.168.0.5:8880/v1", "https://example.com/v1", "ftp://127.0.0.1/v1", "not a url", "http://127.0.0.1.evil.com/v1"]) {
+    assert.throws(() => setField(cfg, "local.url", bad), (e) => e instanceof ConfigError && e.msgKey === "local_url_not_loopback", bad);
+  }
+  assert.equal(cfg.local.url, DEFAULT_LOCAL.url, "setField must not mutate its input");
+  assert.equal(isLoopbackUrl("http://127.0.0.1:1/x"), true);
+  assert.equal(isLoopbackUrl("http://10.0.0.1/x"), false);
+});
+
+test("local.model is a short single line", () => {
+  const cfg = { ...DEFAULTS, voices: {}, local: { ...DEFAULT_LOCAL } };
+  assert.equal(setField(cfg, "local.model", "tts-1").local.model, "tts-1");
+  assert.throws(() => setField(cfg, "local.model", ""), ConfigError);
+  assert.throws(() => setField(cfg, "local.model", "a".repeat(201)), ConfigError);
+  assert.throws(() => setField(cfg, "local.model", "a\nb"), ConfigError);
+});
+
+test("local.command cannot be set", () => {
+  const cfg = { ...DEFAULTS, voices: {}, local: { ...DEFAULT_LOCAL } };
+  assert.throws(() => setField(cfg, "local.command", "python x.py"), (e) => e instanceof ConfigError && e.msgKey === "local_command_by_hand");
+  assert.throws(() => setField(cfg, "local.other", "x"), ConfigError);
+});
+
+test("local providers are valid provider ids", () => {
+  assert.deepEqual(LOCAL_PROVIDERS, ["local-server", "local-command"]);
+  for (const id of LOCAL_PROVIDERS) assert.ok(PROVIDER_IDS.includes(id));
+  assert.equal(KEY_ENV["local-server"], undefined);
+  const cfg = { ...DEFAULTS, voices: {}, local: { ...DEFAULT_LOCAL } };
+  assert.equal(setField(cfg, "provider", "local-server").provider, "local-server");
+  assert.equal(setField(cfg, "voices.local-server.pt-BR", "pf_dora").voices["local-server"]["pt-BR"], "pf_dora");
+  const h = tmpHome();
+  writeCfg(h, { provider: "local-command", voices: { "local-server": { pt: "pf_dora" } } });
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    const loaded = loadConfig();
+    assert.equal(loaded.provider, "local-command");
+    assert.deepEqual(loaded.voices, { "local-server": { pt: "pf_dora" } });
+  });
+  cleanup(h);
+});
+
+test("LOCAL_TTS_API_KEY is read for local-server", () => {
+  const h = tmpHome();
+  withEnv({ ...NO_KEYS, VOICE_RECAP_HOME: h, LOCAL_TTS_API_KEY: undefined }, () => {
+    assert.equal(getKey("local-server"), null);
+    assert.equal(getKey("local-command"), null);
+  });
+  withEnv({ ...NO_KEYS, VOICE_RECAP_HOME: h, LOCAL_TTS_API_KEY: "envkey" }, () => {
+    assert.deepEqual(getKey("local-server"), { name: "LOCAL_TTS_API_KEY", value: "envkey", source: "environment" });
+    assert.equal(getKey("local-command"), null);
+    writeFileSync(join(h, "keys.env"), "LOCAL_TTS_API_KEY=filekey\n");
+    assert.deepEqual(getKey("local-server"), { name: "LOCAL_TTS_API_KEY", value: "filekey", source: "file" });
   });
   cleanup(h);
 });

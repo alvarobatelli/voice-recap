@@ -1,7 +1,7 @@
 // Configuration (config.json) and API keys (keys.env + environment).
 import { chmodSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 export const KEY_ENV = {
   gemini: "GEMINI_API_KEY",
@@ -22,11 +22,20 @@ export const KEY_URL = {
   xai: "https://console.x.ai/team/default/api-keys",
 };
 
-export const PROVIDER_IDS = ["system", ...Object.keys(KEY_ENV)];
+// Voices that run on this computer: no key needed (local-server may use an optional one).
+export const LOCAL_PROVIDERS = ["local-server", "local-command"];
+
+// A key some local servers ask for, though it can be any text. Optional: never "missing".
+export const OPTIONAL_KEY_ENV = { "local-server": "LOCAL_TTS_API_KEY" };
+
+export const PROVIDER_IDS = ["system", ...Object.keys(KEY_ENV), ...LOCAL_PROVIDERS];
+
+// local.command is null, or the program and its arguments (the first is a full path).
+export const DEFAULT_LOCAL = Object.freeze({ url: "http://127.0.0.1:8880/v1", model: "kokoro", command: null });
 
 export const DEFAULTS = Object.freeze({
   mode: "auto", auto_after_minutes: 2, provider: "system", voices: {},
-  language: "auto", speed: 1.0, style: "", keep_audio: 20,
+  language: "auto", speed: 1.0, style: "", keep_audio: 20, local: DEFAULT_LOCAL,
 });
 
 export class ConfigError extends Error {
@@ -53,7 +62,7 @@ export function ensureHome() {
 }
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const fresh = () => ({ ...DEFAULTS, voices: {} });
+const fresh = () => ({ ...DEFAULTS, voices: {}, local: { ...DEFAULT_LOCAL } });
 const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const CONTROL_RE = /[\u0000-\u001f]/;
 const inRange = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -82,12 +91,42 @@ function cleanVoices(raw) {
   return out;
 }
 
+const HTTP_PROTOCOLS = ["http:", "https:"];
+function parseHttpUrl(url) {
+  if (typeof url !== "string" || url.length > 300 || CONTROL_RE.test(url)) return null;
+  try {
+    const u = new URL(url);
+    return HTTP_PROTOCOLS.includes(u.protocol) ? u : null;
+  } catch { return null; }
+}
+
+// Only this computer: a local voice must never be a way to send text to another machine.
+export function isLoopbackUrl(url) {
+  const u = parseHttpUrl(url);
+  return u !== null && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
+}
+
+const modelOk = (v) => typeof v === "string" && v !== "" && v.length <= 200 && !CONTROL_RE.test(v);
+const commandOk = (v) => Array.isArray(v) && v.length >= 1 && v.length <= 20
+  && v.every((x) => typeof x === "string" && x !== "" && x.length <= 1000 && !CONTROL_RE.test(x)) && isAbsolute(v[0]);
+
+// Each local field that fails goes back to its default. A remote url written by hand is kept.
+function cleanLocal(raw) {
+  const out = { ...DEFAULT_LOCAL };
+  if (!isObj(raw)) return out;
+  if (parseHttpUrl(raw.url)) out.url = raw.url;
+  if (modelOk(raw.model)) out.model = raw.model;
+  if (commandOk(raw.command)) out.command = [...raw.command];
+  return out;
+}
+
 function sanitize(parsed) {
   const cfg = fresh();
   for (const [field, ok] of Object.entries(VALID)) {
     if (Object.hasOwn(parsed, field) && ok(parsed[field])) cfg[field] = parsed[field];
   }
   cfg.voices = cleanVoices(parsed.voices);
+  cfg.local = cleanLocal(parsed.local);
   return cfg;
 }
 
@@ -110,6 +149,8 @@ export function loadConfig() {
 
 export function saveConfig(cfg) {
   const { broken, ...clean } = cfg;
+  const { command, ...local } = cleanLocal(cfg.local);
+  clean.local = command ? { ...local, command } : local;
   ensureHome();
   const tmp = join(home(), `config.json.${process.pid}.tmp`);
   try {
@@ -153,10 +194,24 @@ function parseScalar(path, value) {
   }
 }
 
+function setLocal(next, field, value) {
+  if (field === "command") throw new ConfigError("the command can only be saved by editing config.json", "local_command_by_hand");
+  if (field === "url") {
+    if (!isLoopbackUrl(value)) throw new ConfigError("local.url must start with http:// or https:// and point to 127.0.0.1, localhost or [::1]", "local_url_not_loopback");
+  } else if (field === "model") {
+    if (!modelOk(value)) throw new ConfigError("local.model must be a non-empty single line of at most 200 characters");
+  } else {
+    throw new ConfigError(`unknown field: local.${field}`);
+  }
+  next.local = { ...next.local, [field]: value };
+  return next;
+}
+
 // Returns a new config; never mutates the input.
 export function setField(cfg, path, value) {
-  const next = { ...cfg, voices: JSON.parse(JSON.stringify(cfg.voices ?? {})) };
+  const next = { ...cfg, voices: JSON.parse(JSON.stringify(cfg.voices ?? {})), local: cleanLocal(cfg.local) };
   const parts = String(path).split(".");
+  if (parts[0] === "local" && parts.length === 2) return setLocal(next, parts[1], String(value));
   if (parts[0] === "voices") {
     const [, provider, ...rest] = parts;
     const lang = rest.join(".");
@@ -171,7 +226,7 @@ export function setField(cfg, path, value) {
   return next;
 }
 
-const KNOWN_NAMES = Object.values(KEY_ENV).flat();
+const KNOWN_NAMES = [...Object.values(KEY_ENV), ...Object.values(OPTIONAL_KEY_ENV)].flat();
 const NAME_LINE = /^\s*([A-Z0-9_]+)\s*=(.*)$/;
 const KNOWN_LINE = new RegExp("^\\s*(" + KNOWN_NAMES.join("|") + ")\\s*=");
 
@@ -209,7 +264,7 @@ export function readKeysFile({ platform = process.platform, chmod = chmodSync } 
 // The key file decides first (any name of the service), then the environment.
 // `source` says which one gave the key: "file" or "environment".
 export function getKey(provider) {
-  const names = [KEY_ENV[provider] ?? []].flat();
+  const names = [KEY_ENV[provider] ?? OPTIONAL_KEY_ENV[provider] ?? []].flat();
   const file = readKeysFile();
   for (const name of names) {
     if (file[name]) return { name, value: file[name], source: "file" };
