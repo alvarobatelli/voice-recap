@@ -4,6 +4,8 @@
 
 [English](README.md)
 
+<a href="https://www.claudeai.directory/launches/voice-recap" target="_blank" rel="noopener"><img src="https://www.claudeai.directory/badge/voice-recap" alt="voice-recap - Listed on Claude AI Directory" width="220" height="54" /></a>
+
 **Seu agente de código te avisa em voz alta quando termina. Vá tomar um café.**
 
 Tarefa longa prende você na frente da tela. Você confere o terminal a cada poucos minutos, ou sai de perto e volta para descobrir que ele parou faz tempo, esperando você.

@@ -4,6 +4,8 @@
 
 [Português (Brasil)](README.pt-BR.md)
 
+<a href="https://www.claudeai.directory/launches/voice-recap" target="_blank" rel="noopener"><img src="https://www.claudeai.directory/badge/voice-recap" alt="voice-recap - Listed on Claude AI Directory" width="220" height="54" /></a>
+
 **Your coding agent tells you out loud when the job is done. Go grab a coffee.**
 
 Long tasks keep you glued to the screen. You check the terminal every few minutes, or you walk away and come back to find it stopped long ago, waiting for you.
