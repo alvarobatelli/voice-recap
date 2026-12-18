@@ -134,6 +134,16 @@ The `Stop` hook fires in `claude -p` too, and a "block" there makes the run cont
 
 Decision: both hooks do nothing when `CLAUDE_CODE_SESSION_ATTENDED` is `0`, and also when `VOICE_RECAP_DISABLE=1`, which is the documented, guaranteed way for scripts that run `claude -p` (the variable above is only observed behavior of one version).
 
+## Apps that run Claude Code through the SDK with a person watching (Orca)
+
+Orca runs Claude Code through the SDK with `CLAUDE_CODE_ENTRYPOINT=orca` (its session transcripts record `"entrypoint":"orca"`). Its hooks get `CLAUDE_CODE_SESSION_ATTENDED=0` although a person is looking at the chat, so the rule above kept the automatic recap silent there; the other hooks of the person run normally in Orca. The setting `apps` (a list of lowercase entrypoint names, `["orca"]` by default, up to 10 names of 1 to 40 characters from `a-z 0-9 . _ -`) says which entrypoints count as attended. Decision, in this order:
+
+1. `VOICE_RECAP_DISABLE=1`: silent, always.
+2. `CLAUDE_CODE_SESSION_ATTENDED` is not `0`: the hooks work, and the setting is not read.
+3. It is `0`: the hooks work only if `CLAUDE_CODE_ENTRYPOINT` (lowercased) is in `apps`; otherwise silent (`claude -p`, `sdk-cli`, `sdk-ts` and scripts).
+
+The settings file is read only in case 3; a file that is missing, broken or unreadable gives the default list and never breaks the hook (the 5 s failsafe stays). `config set apps none` saves an empty list, which brings back the old rule for everyone. Routines that such an app runs on a schedule take the same path, so they speak too; `VOICE_RECAP_DISABLE=1` in the routine's environment silences one.
+
 ## When something already spoke
 
 `speak` writes `spoke.json` (`{"at": <ms>}`) in the settings folder each time audio really started. The `stop` hook does not ask for a recap if `spoke.json` says something spoke after the request began, so a long speech that is still playing is never cut. The recap that the hook itself asks for is spoken with `speak --auto`, which plays the same way but does not write `spoke.json`: the owner may run several sessions at once, and one session's automatic recap must not silence the others.

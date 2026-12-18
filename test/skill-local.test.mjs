@@ -17,6 +17,17 @@ test("skill names the local voice journey", () => {
   assert.match(SKILL, /clear yes/i, "the exact command is shown and a clear yes is asked before editing config.json");
 });
 
+test("skill, readmes and contract explain the apps setting (Orca on from the start) and the no-player rule", () => {
+  for (const word of ["config set apps orca", "config set apps none", "VOICE_RECAP_DISABLE=1", "Start-Process", "Invoke-Item", "xdg-open"]) assert.ok(SKILL.includes(word), word);
+  for (const file of ["../README.md", "../README.pt-BR.md"]) {
+    const text = read(file);
+    for (const word of ["config set apps none", "config set apps orca", "VOICE_RECAP_DISABLE=1", "CLAUDE_CODE_ENTRYPOINT"]) assert.ok(text.includes(word), `${file}: ${word}`);
+    assert.doesNotMatch(text, /[–—]/, file);
+  }
+  const contract = read("../docs/hooks-contract.md");
+  for (const word of ["Orca", "apps", "CLAUDE_CODE_ENTRYPOINT"]) assert.ok(contract.includes(word), word);
+});
+
 test("skill keeps the settings path to config.json by hand, never config set", () => {
   assert.match(SKILL, /never through `config set`/);
 });
@@ -27,14 +38,18 @@ test("skill has no drive path and no em or en dash", () => {
   assert.doesNotMatch(SKILL, /[–—]/);
 });
 
-test("version 0.5.1 in package.json, plugin.json and the changelog, 0.5.0 notes kept", () => {
-  assert.equal(JSON.parse(read("../package.json")).version, "0.5.1");
-  assert.equal(JSON.parse(read("../.claude-plugin/plugin.json")).version, "0.5.1");
+test("version 0.5.2 in package.json, plugin.json and the changelog, 0.5.1 and 0.5.0 notes kept", () => {
+  assert.equal(JSON.parse(read("../package.json")).version, "0.5.2");
+  assert.equal(JSON.parse(read("../.claude-plugin/plugin.json")).version, "0.5.2");
   const log = read("../CHANGELOG.md");
+  assert.match(log, /^## \[0\.5\.2\] - 2026-12-18$/m);
   assert.match(log, /^## \[0\.5\.1\] - 2026-12-15$/m);
   assert.match(log, /^## \[0\.5\.0\] - 2026-12-15$/m);
+  assert.ok(log.indexOf("## [0.5.2]") < log.indexOf("## [0.5.1]"));
   assert.ok(log.indexOf("## [0.5.1]") < log.indexOf("## [0.5.0]"));
   assert.ok(log.indexOf("## [0.5.0]") < log.indexOf("## [0.4.0]"));
+  const latest = log.slice(log.indexOf("## [0.5.2]"), log.indexOf("## [0.5.1]"));
+  for (const word of ["Orca", "apps", "config set apps none", "VOICE_RECAP_DISABLE=1"]) assert.ok(latest.includes(word), word);
   const newest = log.slice(log.indexOf("## [0.5.1]"), log.indexOf("## [0.5.0]"));
   for (const word of ["300 characters", "Stop", "repeat"]) assert.ok(newest.includes(word), word);
   assert.doesNotMatch(log, /[–—]/);

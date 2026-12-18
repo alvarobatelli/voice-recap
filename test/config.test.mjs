@@ -317,3 +317,58 @@ test("LOCAL_TTS_API_KEY is read for local-server", () => {
   });
   cleanup(h);
 });
+
+// ---- apps: entrypoints of apps where someone watches (on from the start for orca) ----
+test("apps: the default is [orca], also for a saved config that has no apps key", () => {
+  assert.deepEqual([...DEFAULTS.apps], ["orca"]);
+  const h = tmpHome();
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    assert.deepEqual(loadConfig().apps, ["orca"]);
+    writeFileSync(join(h, "config.json"), JSON.stringify({ mode: "auto" }));
+    assert.deepEqual(loadConfig().apps, ["orca"]);
+    writeFileSync(join(h, "config.json"), JSON.stringify({ apps: "orca" }));
+    assert.deepEqual(loadConfig().apps, ["orca"], "not a list: back to the default");
+  });
+  cleanup(h);
+});
+
+test("apps: config set takes names, a comma separates them, none empties the list, and it is saved", () => {
+  const h = tmpHome();
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    const base = loadConfig();
+    assert.deepEqual(setField(base, "apps", "orca").apps, ["orca"]);
+    assert.deepEqual(setField(base, "apps", "orca, my-app.2,orca").apps, ["orca", "my-app.2"]);
+    assert.deepEqual(setField(base, "apps", "none").apps, []);
+    saveConfig(setField(base, "apps", "none"));
+    assert.deepEqual(loadConfig().apps, [], "the empty list is kept, it does not go back to orca");
+    saveConfig(setField(loadConfig(), "apps", "orca,other"));
+    assert.deepEqual(loadConfig().apps, ["orca", "other"]);
+    assert.deepEqual(base.apps, ["orca"], "setField must not mutate its input");
+  });
+  cleanup(h);
+});
+
+test("apps: invalid names are refused by config set", () => {
+  const base = { ...DEFAULTS, voices: {} };
+  for (const bad of ["Orca", "or ca", "orca,", ",orca", "orca,,x", "", "a/b", "ça", "none,orca", "orca,none", "x".repeat(41)]) {
+    assert.throws(() => setField(base, "apps", bad), ConfigError, JSON.stringify(bad));
+  }
+  assert.equal(setField(base, "apps", "x".repeat(40)).apps[0].length, 40);
+  const eleven = Array.from({ length: 11 }, (_, i) => `app${i}`).join(",");
+  assert.throws(() => setField(base, "apps", eleven), ConfigError);
+  assert.equal(setField(base, "apps", eleven.replace(",app10", "")).apps.length, 10);
+});
+
+test("apps: invalid names are dropped on load, repeats too, and only 10 stay", () => {
+  const h = tmpHome();
+  const many = Array.from({ length: 12 }, (_, i) => `app${i}`);
+  writeFileSync(join(h, "config.json"), JSON.stringify({ apps: ["orca", "Orca", "a b", 7, null, "", "none", "orca", "x".repeat(41), "ok_1"] }));
+  withEnv({ VOICE_RECAP_HOME: h }, () => {
+    assert.deepEqual(loadConfig().apps, ["orca", "ok_1"]);
+    writeFileSync(join(h, "config.json"), JSON.stringify({ apps: many }));
+    assert.deepEqual(loadConfig().apps, many.slice(0, 10));
+    writeFileSync(join(h, "config.json"), JSON.stringify({ apps: [] }));
+    assert.deepEqual(loadConfig().apps, []);
+  });
+  cleanup(h);
+});

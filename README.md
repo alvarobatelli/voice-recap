@@ -45,6 +45,7 @@ You just talk to your agent. Say things like:
 |---|---|
 | "Stop talking by itself." | Turns the automatic recap off. From then on it speaks only when you ask. |
 | "Turn on automatic." | Turns it back on. |
+| "Talk also in apps like Orca." / "Stop talking in Orca." | Orca is on from the start. This turns the automatic recap on or off for apps like it (see "Automatic recap" below). |
 | "Only after tasks longer than 10 minutes." | Changes the time (2 minutes out of the box). |
 | "Read me the summary." / "Give me a voice recap." | It speaks a short recap of what it did, any time. It starts with the result. |
 | "Give me a voice recap of yesterday." / "Read me last week's summary." | It speaks a recap of that period (see "Recap of yesterday or last week" below). |
@@ -182,6 +183,8 @@ If a service fails (no credit, no internet, a wrong key), voice-recap speaks wit
 
 It is on from the start. When a task takes longer than 2 minutes, your agent speaks one recap as soon as it finishes; shorter tasks are left alone. Change the time by saying "only after tasks longer than 10 minutes", or turn it off with "stop talking by itself". It needs the Claude Code plugin install above, and it stays quiet in runs nobody is watching (see "For technical people").
 
+**Orca and similar apps.** Some apps, like Orca, run Claude Code inside themselves and Claude Code tells the plugin "nobody is watching", even though you are looking at the chat. So voice-recap also talks in Orca, and it is on from the start: you do not have to set anything. To turn it off, say "stop talking in Orca" (your agent runs `config set apps none`); to turn it back on, say "talk also in apps like Orca" (`config set apps orca`). Heads up: routines that Orca runs on a schedule come through the same way, so they would talk too. To silence one routine, set `VOICE_RECAP_DISABLE=1` in that routine's environment, or turn the option off as above.
+
 If you use a paid voice, each automatic recap is charged like any other recap. Upgrading from an earlier version and you once changed a setting? Your saved choice stays: say "turn on automatic" to get the automatic recap.
 
 ## Which voices are there
@@ -223,7 +226,7 @@ Then start a new Claude Code session (or run `/reload-plugins` in an open one).
 
 **Keys as environment variables.** Instead of the `keys.env` file you can set `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (or `GOOGLE_APPLICATION_CREDENTIALS`, the path of a service account JSON file), `MISTRAL_API_KEY` or `XAI_API_KEY`. The key file wins: a variable is used only when `keys.env` has no value for that service (for Google, no value for either of its two names). `config show` says where each key comes from: "configured (key file)" or "configured (environment)". The file lives in `~/.voice-recap/keys.env` (on Mac and Linux voice-recap keeps the folder private, mode 700, and the file at mode 600). You can paste the key right after the `=` or alone on the line below an empty `NAME=`; a ` # note` after the key on the same line is ignored.
 
-**Automatic mode and non-interactive runs.** The `Stop` hook would also ask for a recap in `claude -p` and other runs where nobody is watching. voice-recap skips those: it does nothing when Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` (observed on Claude Code 2.1.337; this variable is not in the official docs, and `stdin.isTTY` cannot tell the cases apart, because it is not a terminal in any hook). The sure way for scripts: set `VOICE_RECAP_DISABLE=1` and both hooks exit silently, whatever Claude Code does. The automatic mode is on by default, so set it in any script that runs `claude -p` with the plugin installed.
+**Automatic mode and non-interactive runs.** The `Stop` hook would also ask for a recap in `claude -p` and other runs where nobody is watching. voice-recap skips those: it does nothing when Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED=0` (observed on Claude Code 2.1.337; this variable is not in the official docs, and `stdin.isTTY` cannot tell the cases apart, because it is not a terminal in any hook). The sure way for scripts: set `VOICE_RECAP_DISABLE=1` and both hooks exit silently, whatever Claude Code does. The automatic mode is on by default, so set it in any script that runs `claude -p` with the plugin installed. One exception, for apps that run Claude Code through the SDK with a person watching the chat (Orca runs with `CLAUDE_CODE_ENTRYPOINT=orca`, seen in its session files, and still gets `CLAUDE_CODE_SESSION_ATTENDED=0`): when that variable is `0`, the hooks still work if the entrypoint (lowercase) is in the `apps` setting, which is `["orca"]` from the start. `VOICE_RECAP_DISABLE=1` always wins. The setting is read only when the variable is `0`, and a settings file that cannot be read never breaks a hook.
 
 **Codex.** In its default sandbox Codex keeps writes inside the project and has no network, so the first run may ask for approval to write `~/.voice-recap` and online voices cannot connect (the computer voice needs neither). Approve the write, or point `VOICE_RECAP_HOME` to a folder inside the project, and for online voices turn the network on in `~/.codex/config.toml`: `[sandbox_workspace_write]` with `network_access = true` (see Codex "Agent approvals and security").
 
@@ -251,6 +254,7 @@ Unknown options are refused with a message, never ignored.
 |---|---|---|
 | `mode` | `auto` | `auto` (speaks by itself after long tasks, Claude Code plugin only) or `on-request` |
 | `auto_after_minutes` | `2` | in `auto` mode, speak when a task took at least this many minutes (0 to 1440) |
+| `apps` | `["orca"]` | apps where the automatic recap speaks even though Claude Code says nobody is watching (names as in `CLAUDE_CODE_ENTRYPOINT`, lowercase, up to 10); `config set apps none` turns it off |
 | `provider` | `system` | `system`, `gemini`, `elevenlabs`, `minimax`, `google`, `mistral`, `xai` |
 | `voices` | `{}` | one voice per provider and language, for example `voices.elevenlabs.pt-BR` |
 | `language` | `auto` | `auto` follows the conversation; or a code like `pt-BR` |

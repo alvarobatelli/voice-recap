@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.2] - 2026-12-18
+
+### Added
+
+- The automatic recap now also speaks in Orca. Orca runs Claude Code through the SDK, and Claude Code marks those runs as "nobody is attending" (`CLAUDE_CODE_SESSION_ATTENDED=0`) even though a person is looking at the chat, so the automatic recap stayed silent there. The new setting `apps` lists the apps (by the name Claude Code reports in `CLAUDE_CODE_ENTRYPOINT`, lowercase) where someone is watching. It is `["orca"]` from the start, also for a settings file saved before, so nothing needs to be set up.
+- `config set apps <name>[,<name>]` changes the list (1 to 40 characters each: lowercase letters, digits, dots, dashes, underscores; up to 10 names), and `config set apps none` turns it off. `config show` prints it.
+- Messages for the new setting, in English and Portuguese.
+
+### Notes
+
+- Routines that Orca runs on a schedule come through the same way, so they would speak too. To silence one, set `VOICE_RECAP_DISABLE=1` in its environment (it always wins), or turn the option off with `config set apps none`.
+- Nothing changes for other runs: `claude -p` and scripts stay silent, and `VOICE_RECAP_DISABLE=1` still silences everything. The list is read only when Claude Code says nobody is attending, and a settings file that cannot be read never breaks the hook.
+
 ## [0.5.1] - 2026-12-15
 
 ### Changed

@@ -41,6 +41,24 @@ test("config set / show round trip", () => {
   cleanup(h);
 });
 
+test("config set apps: shows orca by default, saves none and a list, refuses a bad name", () => {
+  const h = tmpHome();
+  assert.match(run(h, ["config", "show"]).stdout, /^apps: orca$/m);
+  const off = run(h, ["config", "set", "apps", "none"]);
+  assert.equal(off.status, 0);
+  assert.equal(off.stdout.trim(), t("en", "config_apps_none"));
+  assert.match(run(h, ["config", "show"]).stdout, /^apps: none$/m);
+  assert.equal(run(h, ["config", "set", "apps", "orca,,x"]).status, 1, "an empty name between commas is refused");
+  const ok = run(h, ["config", "set", "apps", "orca,", "other-app"]);
+  assert.equal(ok.status, 0);
+  assert.equal(ok.stdout.trim(), t("en", "config_apps_saved", { apps: "orca, other-app" }));
+  assert.match(run(h, ["config", "show"]).stdout, /^apps: orca, other-app$/m);
+  const bad = run(h, ["config", "set", "apps", "Orca"]);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /lowercase/);
+  cleanup(h);
+});
+
 test("config show never prints a key, only configured / missing", () => {
   const h = tmpHome();
   writeFileSync(join(h, "keys.env"), "XAI_API_KEY=test-key-123\n");

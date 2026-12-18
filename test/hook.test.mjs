@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decideStop, handleHook } from "../skills/voice-recap/scripts/lib/hook.mjs";
+import { decideStop, handleHook, isUnattended } from "../skills/voice-recap/scripts/lib/hook.mjs";
 import { t } from "../skills/voice-recap/scripts/lib/i18n.mjs";
 import { tmpHome, cleanup, cleanEnv, withEnv } from "./helpers.mjs";
 
@@ -296,6 +296,85 @@ for (const [label, env] of [
     cleanup(h);
   });
 }
+
+// Apps that run Claude Code through the SDK with a person watching (Orca): ATTENDED=0 but the entrypoint
+// is in `apps`. In process, so the setting comes from the config file in a temp home.
+function stopInApp(cfg, env) {
+  const h = tmpHome("hook");
+  try {
+    return withEnv({ VOICE_RECAP_HOME: h }, () => {
+      setConfig(h, { mode: "auto", auto_after_minutes: 2, ...cfg });
+      const t0 = 1_800_000_000_000;
+      handleHook("prompt", JSON.stringify(prompt()), t0, env);
+      return handleHook("stop", JSON.stringify(stop()), t0 + 3 * MIN, env);
+    });
+  } finally { cleanup(h); }
+}
+const ORCA = { CLAUDE_CODE_SESSION_ATTENDED: "0", CLAUDE_CODE_ENTRYPOINT: "orca" };
+
+test("apps: ATTENDED=0 with the orca entrypoint speaks by default (no apps in the config)", () => {
+  assert.equal(JSON.parse(stopInApp({}, ORCA)).decision, "block");
+});
+
+test("apps: a config saved with apps [orca] speaks, and the entrypoint is compared in lowercase", () => {
+  assert.equal(JSON.parse(stopInApp({ apps: ["orca"] }, ORCA)).decision, "block");
+  assert.equal(JSON.parse(stopInApp({ apps: ["orca"] }, { ...ORCA, CLAUDE_CODE_ENTRYPOINT: "Orca" })).decision, "block");
+});
+
+test("apps: an empty list (config set apps none) keeps ATTENDED=0 silent, even for orca", () => {
+  assert.equal(stopInApp({ apps: [] }, ORCA), "");
+});
+
+test("apps: VOICE_RECAP_DISABLE=1 always wins, even for orca", () => {
+  assert.equal(stopInApp({ apps: ["orca"] }, { ...ORCA, VOICE_RECAP_DISABLE: "1" }), "");
+});
+
+test("apps: another entrypoint (sdk-ts, sdk-cli) or none stays silent under ATTENDED=0", () => {
+  assert.equal(stopInApp({ apps: ["orca"] }, { ...ORCA, CLAUDE_CODE_ENTRYPOINT: "sdk-ts" }), "");
+  assert.equal(stopInApp({ apps: ["orca"] }, { CLAUDE_CODE_SESSION_ATTENDED: "0" }), "");
+  assert.equal(stopInApp({ apps: ["orca"] }, { ...ORCA, CLAUDE_CODE_ENTRYPOINT: "" }), "");
+});
+
+test("apps: the list is not read unless ATTENDED=0 (nothing changes for everyone else)", () => {
+  let reads = 0;
+  const apps = () => { reads++; return ["orca"]; };
+  assert.equal(isUnattended({ CLAUDE_CODE_ENTRYPOINT: "orca" }, apps), false);
+  assert.equal(isUnattended({ CLAUDE_CODE_SESSION_ATTENDED: "1", CLAUDE_CODE_ENTRYPOINT: "orca" }, apps), false);
+  assert.equal(isUnattended({ VOICE_RECAP_DISABLE: "1", CLAUDE_CODE_ENTRYPOINT: "orca" }, apps), true);
+  assert.equal(reads, 0);
+  assert.equal(isUnattended(ORCA, apps), false);
+  assert.equal(reads, 1);
+});
+
+test("apps: a broken or unreadable config never breaks the hook (defaults apply; the failsafe stays)", () => {
+  const h = tmpHome("hook");
+  try {
+    writeFileSync(join(h, "config.json"), "{ not json");
+    for (const kind of ["prompt", "stop"]) {
+      const r = runHook(h, kind, kind === "prompt" ? prompt() : stop(), HOOK, ORCA);
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, "");
+    }
+    const file = join(h, "afile");
+    writeFileSync(file, "x");
+    const r = runHook(file, "stop", stop(), HOOK, ORCA);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "");
+  } finally { cleanup(h); }
+});
+
+test("apps: through the real hook process, orca speaks and an empty apps list does not", () => {
+  const h = tmpHome("hook");
+  try {
+    setConfig(h, { ...auto(0), apps: ["orca"] });
+    runHook(h, "prompt", prompt(), HOOK, ORCA);
+    assert.equal(JSON.parse(runHook(h, "stop", stop(), HOOK, ORCA).stdout).decision, "block");
+    setConfig(h, { ...auto(0), apps: [] });
+    const r = runHook(h, "prompt", prompt(), HOOK, ORCA);
+    assert.equal(r.status, 0);
+    assert.equal(runHook(h, "stop", stop(), HOOK, ORCA).stdout, "");
+  } finally { cleanup(h); }
+});
 
 test("an attended session (CLAUDE_CODE_SESSION_ATTENDED=1) and VOICE_RECAP_DISABLE=0 still work", () => {
   const h = tmpHome("hook");

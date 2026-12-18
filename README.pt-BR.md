@@ -45,6 +45,7 @@ Usa outro agente de código (Codex, Gemini CLI e outros)? Num terminal, rode `np
 |---|---|
 | "Para de falar sozinho." | Desliga o resumo automático. Daí em diante ele só fala quando você pede. |
 | "Liga o automático." | Liga de novo. |
+| "Fala também em apps como o Orca." / "Para de falar no Orca." | O Orca já vem ligado. Isso liga ou desliga o resumo automático nos apps desse tipo (veja "Resumo automático" abaixo). |
 | "Só depois de tarefas de mais de 10 minutos." | Muda o tempo (de fábrica são 2 minutos). |
 | "Me fala o resumo." / "Me dá um resumo em áudio." | Ele fala um resumo curto do que fez, a qualquer hora, começando pelo resultado. |
 | "Me dá um resumo em áudio de ontem." / "Me fala o resumo da semana passada." | Ele fala um resumo desse período (veja "Resumo de ontem ou da semana passada" abaixo). |
@@ -182,6 +183,8 @@ Se um serviço falhar (sem crédito, sem internet, chave errada), o voice-recap 
 
 Já vem ligado. Quando uma tarefa passa de 2 minutos, o agente fala um resumo assim que termina; tarefa mais curta fica de fora. Mude o tempo dizendo "só depois de tarefas de mais de 10 minutos", ou desligue com "para de falar sozinho". Exige a instalação como plugin do Claude Code, acima, e fica em silêncio quando ninguém está olhando (veja "Para quem é técnico").
 
+**Orca e apps parecidos.** Alguns apps, como o Orca, rodam o Claude Code por dentro e o Claude Code avisa o plugin "ninguém está olhando", mesmo com você olhando o chat. Por isso o voice-recap também fala no Orca, e já vem ligado: você não precisa configurar nada. Para desligar, diga "para de falar no Orca" (o seu agente roda `config set apps none`); para ligar de novo, diga "fala também em apps como o Orca" (`config set apps orca`). Atenção: as rotinas que o Orca roda em horários marcados chegam pelo mesmo caminho, então elas também falariam. Para calar uma rotina, defina `VOICE_RECAP_DISABLE=1` no ambiente dela, ou desligue a opção como acima.
+
 Se você usa uma voz paga, cada resumo automático é cobrado como qualquer outro resumo. Veio de uma versão anterior e já mudou alguma configuração? A sua escolha salva continua valendo: diga "liga o automático" para ter o resumo automático.
 
 ## Quais vozes existem
@@ -223,7 +226,7 @@ Depois abra uma nova sessão do Claude Code (ou rode `/reload-plugins` numa já 
 
 **Chaves como variáveis de ambiente.** No lugar do arquivo `keys.env`, dá para definir `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (ou `GOOGLE_APPLICATION_CREDENTIALS`, o caminho de um arquivo JSON de conta de serviço), `MISTRAL_API_KEY` ou `XAI_API_KEY`. O arquivo vence: a variável só vale quando o `keys.env` não tem valor para aquele serviço (no Google, nenhum valor para os dois nomes). O `config show` diz de onde vem cada chave: "configured (key file)" ou "configured (environment)". O arquivo fica em `~/.voice-recap/keys.env` (no Mac e no Linux o voice-recap deixa a pasta privada, modo 700, e o arquivo em modo 600). Dá para colar a chave logo depois do `=` ou sozinha na linha de baixo de um `NOME=` vazio; uma ` # anotação` depois da chave, na mesma linha, é ignorada.
 
-**Modo automático e execuções sem ninguém olhando.** O gancho `Stop` também pediria o resumo no `claude -p` e em outras execuções em que ninguém está acompanhando. O voice-recap pula essas: não faz nada quando o Claude Code define `CLAUDE_CODE_SESSION_ATTENDED=0` (observado no Claude Code 2.1.337; essa variável não está na documentação oficial, e o `stdin.isTTY` não distingue os casos, porque não é um terminal em nenhum gancho). O jeito garantido para scripts: defina `VOICE_RECAP_DISABLE=1` e os dois ganchos saem calados, não importa o que o Claude Code faça. O modo automático vem ligado, então defina essa variável em todo script que roda `claude -p` com o plugin instalado.
+**Modo automático e execuções sem ninguém olhando.** O gancho `Stop` também pediria o resumo no `claude -p` e em outras execuções em que ninguém está acompanhando. O voice-recap pula essas: não faz nada quando o Claude Code define `CLAUDE_CODE_SESSION_ATTENDED=0` (observado no Claude Code 2.1.337; essa variável não está na documentação oficial, e o `stdin.isTTY` não distingue os casos, porque não é um terminal em nenhum gancho). O jeito garantido para scripts: defina `VOICE_RECAP_DISABLE=1` e os dois ganchos saem calados, não importa o que o Claude Code faça. O modo automático vem ligado, então defina essa variável em todo script que roda `claude -p` com o plugin instalado. Uma exceção, para apps que rodam o Claude Code pelo SDK com uma pessoa olhando o chat (o Orca roda com `CLAUDE_CODE_ENTRYPOINT=orca`, visto nos arquivos de sessão dele, e mesmo assim recebe `CLAUDE_CODE_SESSION_ATTENDED=0`): quando essa variável é `0`, os ganchos ainda funcionam se o entrypoint (em minúsculas) estiver na configuração `apps`, que vem como `["orca"]`. `VOICE_RECAP_DISABLE=1` sempre vence. A configuração só é lida quando a variável é `0`, e um arquivo de configurações ilegível nunca quebra um gancho.
 
 **Codex.** Na sandbox padrão o Codex mantém as escritas dentro do projeto e não tem rede, então a primeira execução pode pedir aprovação para escrever em `~/.voice-recap` e as vozes online não conseguem conectar (a voz do computador não precisa de nenhum dos dois). Aprove a escrita, ou aponte `VOICE_RECAP_HOME` para uma pasta dentro do projeto, e, para as vozes online, ligue a rede no `~/.codex/config.toml`: `[sandbox_workspace_write]` com `network_access = true` (veja "Agent approvals and security", na documentação do Codex).
 
@@ -251,6 +254,7 @@ Opção desconhecida é recusada com uma mensagem, nunca ignorada.
 |---|---|---|
 | `mode` | `auto` | `auto` (fala sozinho depois de tarefas longas, só no plugin do Claude Code) ou `on-request` (sob pedido) |
 | `auto_after_minutes` | `2` | no modo `auto`, fala quando a tarefa levou pelo menos esses minutos (0 a 1440) |
+| `apps` | `["orca"]` | apps em que o resumo automático fala mesmo com o Claude Code dizendo que ninguém está olhando (nomes como em `CLAUDE_CODE_ENTRYPOINT`, em minúsculas, até 10); `config set apps none` desliga |
 | `provider` | `system` | `system`, `gemini`, `elevenlabs`, `minimax`, `google`, `mistral`, `xai` |
 | `voices` | `{}` | uma voz por provedor e por língua, por exemplo `voices.elevenlabs.pt-BR` |
 | `language` | `auto` | `auto` segue a conversa; ou um código como `pt-BR` |

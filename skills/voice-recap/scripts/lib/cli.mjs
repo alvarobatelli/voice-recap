@@ -114,11 +114,14 @@ function cmdConfig(cfg, rest) {
   if (rest[0] === "set") {
     if (rest.length < 3) throw new ConfigError("usage: config set <field> <value>", "bad_option");
     const value = rest.slice(2).join(" ");
-    saveConfig(setField(cfg, rest[1], value));
+    const next = setField(cfg, rest[1], value);
+    saveConfig(next);
+    if (rest[1] === "apps") return out(t(cfg.language, next.apps.length ? "config_apps_saved" : "config_apps_none", { apps: next.apps.join(", ") }));
     return out(t(cfg.language, "config_saved", { field: rest[1], value }));
   }
   if (cfg.broken) out(t(cfg.language, "config_broken"));
   for (const f of ["mode", "auto_after_minutes", "provider", "language", "speed", "style", "keep_audio"]) out(`${f}: ${cfg[f]}`);
+  out(`apps: ${cfg.apps.length ? cfg.apps.join(", ") : "none"}`);
   out(`voices: ${JSON.stringify(cfg.voices)}`);
   out(`local.url: ${cfg.local.url}`);
   out(`local.model: ${cfg.local.model}`);

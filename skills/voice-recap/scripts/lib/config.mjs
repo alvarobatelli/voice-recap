@@ -35,8 +35,15 @@ export const DEFAULT_LOCAL = Object.freeze({ url: "http://127.0.0.1:8880/v1", mo
 
 export const DEFAULTS = Object.freeze({
   mode: "auto", auto_after_minutes: 2, provider: "system", voices: {},
-  language: "auto", speed: 1.0, style: "", keep_audio: 20, local: DEFAULT_LOCAL,
+  language: "auto", speed: 1.0, style: "", keep_audio: 20, local: DEFAULT_LOCAL, apps: Object.freeze(["orca"]),
 });
+
+// `apps`: names of Claude Code entrypoints (CLAUDE_CODE_ENTRYPOINT, lowercase) where someone watches the
+// chat even though Claude Code says nobody is attending, for example an app that runs it through the SDK.
+// On from the start for Orca; `config set apps none` turns it off and the empty list is saved.
+export const MAX_APPS = 10;
+export const APP_NAME_RE = /^[a-z0-9._-]{1,40}$/;
+const appOk = (v) => typeof v === "string" && APP_NAME_RE.test(v) && v !== "none";
 
 export class ConfigError extends Error {
   constructor(detail, msgKey = "config_invalid") {
@@ -62,7 +69,7 @@ export function ensureHome() {
 }
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const fresh = () => ({ ...DEFAULTS, voices: {}, local: { ...DEFAULT_LOCAL } });
+const fresh = () => ({ ...DEFAULTS, voices: {}, local: { ...DEFAULT_LOCAL }, apps: [...DEFAULTS.apps] });
 const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const CONTROL_RE = /[\u0000-\u001f]/;
 const inRange = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -89,6 +96,13 @@ function cleanVoices(raw) {
     if (langs.length) out[provider] = Object.fromEntries(langs);
   }
   return out;
+}
+
+// Missing or not a list: the default. A list: invalid names and repeats are dropped (an empty list stays
+// empty, that is how "none" is saved); only the first MAX_APPS stay.
+function cleanApps(raw) {
+  if (!Array.isArray(raw)) return [...DEFAULTS.apps];
+  return [...new Set(raw.filter(appOk))].slice(0, MAX_APPS);
 }
 
 const HTTP_PROTOCOLS = ["http:", "https:"];
@@ -127,6 +141,7 @@ function sanitize(parsed) {
   }
   cfg.voices = cleanVoices(parsed.voices);
   cfg.local = cleanLocal(parsed.local);
+  cfg.apps = cleanApps(parsed.apps);
   return cfg;
 }
 
@@ -151,6 +166,7 @@ export function saveConfig(cfg) {
   const { broken, ...clean } = cfg;
   const { command, ...local } = cleanLocal(cfg.local);
   clean.local = command ? { ...local, command } : local;
+  clean.apps = cleanApps(cfg.apps);
   ensureHome();
   const tmp = join(home(), `config.json.${process.pid}.tmp`);
   try {
@@ -194,6 +210,18 @@ function parseScalar(path, value) {
   }
 }
 
+// "orca" or "orca, other" (a comma separates names); "none" empties the list.
+function parseApps(value) {
+  const text = value.trim();
+  if (text.toLowerCase() === "none") return [];
+  const names = text.split(",").map((n) => n.trim());
+  const bad = names.find((n) => !appOk(n));
+  if (bad !== undefined) throw new ConfigError(`apps: each name must be 1 to 40 lowercase letters, digits, dots, dashes or underscores (and not "none"); "${bad.slice(0, 40)}" is not valid`);
+  const unique = [...new Set(names)];
+  if (unique.length > MAX_APPS) throw new ConfigError(`apps: at most ${MAX_APPS} names`);
+  return unique;
+}
+
 function setLocal(next, field, value) {
   if (field === "command") throw new ConfigError("the command can only be saved by editing config.json", "local_command_by_hand");
   if (field === "url") {
@@ -222,6 +250,7 @@ export function setField(cfg, path, value) {
     return next;
   }
   if (parts.length !== 1) throw new ConfigError(`unknown field: ${path}`);
+  if (path === "apps") { next.apps = parseApps(String(value)); return next; }
   next[path] = parseScalar(path, String(value));
   return next;
 }

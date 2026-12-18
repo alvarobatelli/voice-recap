@@ -92,14 +92,28 @@ function onStop(ev, now) {
 // True when nobody is watching this session, so a spoken recap would be asked for nothing:
 // `claude -p` and scripts. Claude Code sets CLAUDE_CODE_SESSION_ATTENDED=0 for them (seen on
 // version 2.1.337; it is not in the docs, and stdin.isTTY is useless: it is not a TTY in any hook).
-// VOICE_RECAP_DISABLE=1 is the sure way to switch the hooks off, for any script.
-export function isUnattended(env = process.env) {
-  return env.VOICE_RECAP_DISABLE === "1" || env.CLAUDE_CODE_SESSION_ATTENDED === "0";
+// VOICE_RECAP_DISABLE=1 is the sure way to switch the hooks off, for any script, and it always wins.
+// Exception: an app that runs Claude Code through the SDK with a person watching the chat (Orca) gets the
+// same ATTENDED=0. Its name (CLAUDE_CODE_ENTRYPOINT, lowercase) in the `apps` setting counts as attended.
+// `apps` is only read when ATTENDED=0 (passed in as a function, so no file is read otherwise).
+export function isUnattended(env = process.env, apps = () => []) {
+  if (env.VOICE_RECAP_DISABLE === "1") return true;
+  if (env.CLAUDE_CODE_SESSION_ATTENDED !== "0") return false;
+  const entrypoint = String(env.CLAUDE_CODE_ENTRYPOINT ?? "").toLowerCase();
+  return entrypoint === "" || !apps().includes(entrypoint);
+}
+
+// A config that cannot be read never breaks the hook: no apps, so the session stays "unattended".
+function configuredApps() {
+  try {
+    const apps = loadConfig().apps;
+    return Array.isArray(apps) ? apps : [];
+  } catch { return []; }
 }
 
 // Returns the text to print on stdout ("" for nothing). Throws on I/O trouble; runHook hides it.
 export function handleHook(kind, stdinText, now = Date.now(), env = process.env) {
-  if (isUnattended(env)) return "";
+  if (isUnattended(env, configuredApps)) return "";
   const ev = parseEvent(stdinText);
   if (!ev) return "";
   if (kind === "prompt") return onPrompt(ev, now);
